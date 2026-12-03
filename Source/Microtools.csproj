@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net48</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>Microtools</AssemblyName>
     <RootNamespace>Microtools</RootNamespace>
-    <OutputPath>..\Mods\Microtools\1.6\Assemblies</OutputPath>
+    <OutputPath>..\Mods\Microtools\1.7\Assemblies</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
     <Configurations>Debug;Release</Configurations>
     <Platforms>AnyCPU</Platforms>
     <LangVersion>latest</LangVersion>
@@ -14,7 +15,7 @@
     <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Krafs.Rimworld.Ref" Version="*" />
+    <PackageReference Include="Krafs.Rimworld.Ref" Version="*-*" />
     <PackageReference Include="Lib.Harmony.Ref" Version="*" />
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)'=='Release'">
