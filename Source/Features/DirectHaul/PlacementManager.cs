@@ -25,46 +25,58 @@ namespace Microtools.Features.DirectHaul
         Input input
     )
     {
+        // A tile changes only after the pointer has entered it by this margin.
+        private const float DragCellMargin = 0.125f;
+
         private readonly PlacementService _placementService = placementService;
         private readonly ThingStateManager _thingStateManager = thingStateManager;
         private readonly State _state = state;
         private readonly Input _input = input;
 
+        private static readonly System.Comparison<Thing> CompareThingIds =
+            (a, b) => a.thingIDNumber.CompareTo(b.thingIDNumber);
+
         private readonly List<Thing> _untrackedSelectedThings = [];
-        private readonly List<int> _selectedThingIds = [];
+        private HashSet<Thing> _selection = [];
+        private HashSet<Thing> _lastSelection = [];
 
         private IntVec3 _lastFocus1;
         private IntVec3 _lastFocus2;
-        private int _lastSelectionHash;
+        private Map _lastMap;
+        private bool _wasDragging;
 
         public void Update()
         {
-            EnsureBufferCapacities(_state.SelectedThings.Count);
-
-            if (!FillSelectionBuffers())
+            FillSelectionBuffers();
+            bool sameContext = _lastMap == _state.CurrentMap && _lastSelection.SetEquals(_selection);
+            if (_selection.Count == 0)
             {
                 _state.GhostPlacements.Clear();
+                Reset();
                 return;
             }
 
             if (_input.IsDrag)
             {
+                // Commit only the preview the player saw, provided its targets are still usable.
+                if (!sameContext || !ArePreviewTargetsValid())
+                {
+                    _state.GhostPlacements.Clear();
+                }
+                Reset();
                 return;
             }
 
             GetCurrentFocus(out var currentFocus1, out var currentFocus2);
-
-            int currentSelectionHash = ComputeSelectionHash();
-
-            if (
-                _lastFocus1 == currentFocus1
-                && _lastFocus2 == currentFocus2
-                && _lastSelectionHash == currentSelectionHash
-            )
+            bool isDragging = _input.IsDragging;
+            bool refreshPreview = sameContext && _wasDragging == isDragging
+                && _lastFocus1 == currentFocus1 && _lastFocus2 == currentFocus2;
+            if (refreshPreview && ArePreviewTargetsValid())
             {
                 return;
             }
 
+            _untrackedSelectedThings.Sort(CompareThingIds);
             var request = new PlacementRequest(
                 _untrackedSelectedThings,
                 _state.CurrentMap,
@@ -72,46 +84,47 @@ namespace Microtools.Features.DirectHaul
                 currentFocus2,
                 _thingStateManager.PendingTargetCells
             );
-            var placements = _placementService.Calculate(request);
-
+            // Adding one item during an active preview can preserve previous targets.
+            // Releasing the drag still requires an exact match to the last shown selection.
+            bool extendsSelection = _wasDragging && _lastMap == _state.CurrentMap
+                && _lastFocus2 == currentFocus2 && _selection.Count == _lastSelection.Count + 1
+                && _lastSelection.IsSubsetOf(_selection);
+            bool continuesPreview = isDragging && (sameContext || extendsSelection)
+                && _lastFocus1 == currentFocus1 && (_wasDragging || _lastFocus2 == currentFocus1);
+            var placements = _placementService.Calculate(
+                request,
+                continuesPreview || refreshPreview ? _state.GhostPlacements : null,
+                repairSingleTarget: refreshPreview,
+                spreadStraightRows: isDragging);
             ApplyPlacements(placements);
 
             _lastFocus1 = currentFocus1;
             _lastFocus2 = currentFocus2;
-            _lastSelectionHash = currentSelectionHash;
+            _lastMap = _state.CurrentMap;
+            _wasDragging = isDragging;
+            (_selection, _lastSelection) = (_lastSelection, _selection);
         }
 
         public void Reset()
         {
             _lastFocus1 = IntVec3.Invalid;
             _lastFocus2 = IntVec3.Invalid;
-            _lastSelectionHash = -1;
+            _lastMap = null;
+            _lastSelection.Clear();
+            _wasDragging = false;
         }
 
-        private void EnsureBufferCapacities(int required)
-        {
-            if (_untrackedSelectedThings.Capacity < required)
-            {
-                _untrackedSelectedThings.Capacity = required;
-            }
-            if (_selectedThingIds.Capacity < required)
-            {
-                _selectedThingIds.Capacity = required;
-            }
-        }
-
-        private bool FillSelectionBuffers()
+        private void FillSelectionBuffers()
         {
             _untrackedSelectedThings.Clear();
-            _selectedThingIds.Clear();
-
+            _selection.Clear();
             foreach (var thing in _thingStateManager.UntrackedSelectedThings)
             {
-                _untrackedSelectedThings.Add(thing);
-                _selectedThingIds.Add(thing.thingIDNumber);
+                if (_selection.Add(thing))
+                {
+                    _untrackedSelectedThings.Add(thing);
+                }
             }
-
-            return _untrackedSelectedThings.Count != 0;
         }
 
         private void GetCurrentFocus(out IntVec3 focus1, out IntVec3 focus2)
@@ -119,7 +132,16 @@ namespace Microtools.Features.DirectHaul
             if (_input.IsDragging)
             {
                 focus1 = _input.StartDragCell;
-                focus2 = _input.CurrentDragCell;
+                var rawCell = _input.CurrentDragCell;
+                var previousCell = _wasDragging && _lastMap == _state.CurrentMap && _lastFocus1 == focus1
+                    ? _lastFocus2
+                    : focus1;
+                var mouse = Verse.UI.MouseMapPosition();
+                focus2 = new IntVec3(
+                    StabilizeAxis(rawCell.x, previousCell.x, mouse.x),
+                    rawCell.y,
+                    StabilizeAxis(rawCell.z, previousCell.z, mouse.z)
+                );
                 return;
             }
 
@@ -127,20 +149,13 @@ namespace Microtools.Features.DirectHaul
             focus2 = focus1;
         }
 
-        private int ComputeSelectionHash()
-        {
-            if (_selectedThingIds.Count > 1)
-            {
-                _selectedThingIds.Sort();
-            }
+        private bool ArePreviewTargetsValid() => _placementService.AreTargetsValid(
+            _state.CurrentMap, _thingStateManager.PendingTargetCells, _state.GhostPlacements);
 
-            int hash = 0;
-            for (int i = 0; i < _selectedThingIds.Count; i++)
-            {
-                hash = Gen.HashCombineInt(hash, _selectedThingIds[i]);
-            }
-            return hash;
-        }
+        private static int StabilizeAxis(int raw, int previous, float position) =>
+            position >= previous - DragCellMargin && position < previous + 1 + DragCellMargin
+                ? previous
+                : raw;
 
         private void ApplyPlacements(Dictionary<Thing, IntVec3> placements)
         {
