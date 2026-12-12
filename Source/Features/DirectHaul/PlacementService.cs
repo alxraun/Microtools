@@ -31,9 +31,6 @@ namespace Microtools.Features.DirectHaul
         private readonly List<IntVec3> _placementCells = [];
         private readonly HashSet<IntVec3> _previousShape = [];
         private readonly HashSet<IntVec3> _occupiedPreviewCells = [];
-        private readonly Dictionary<int, int> _straightRowAvailability = [];
-        private readonly Dictionary<int, int> _straightRowSelection = [];
-        private readonly Dictionary<int, int> _straightRowPosition = [];
 
         private readonly struct CellMetric(IntVec3 cell, int dist2)
         {
@@ -124,11 +121,11 @@ namespace Microtools.Features.DirectHaul
         internal Dictionary<Thing, IntVec3> Calculate(
             PlacementRequest request,
             IReadOnlyDictionary<Thing, IntVec3> previous,
-            bool repairSingleTarget = false,
-            bool spreadStraightRows = false
+            bool repairSingleTarget = false
         )
         {
-            if (!IsCalculateInputValid(request.Focus1, request.Map, request.ThingsToPlace.Count))
+            if (!request.Focus2.IsValid
+                || !IsCalculateInputValid(request.Focus1, request.Map, request.ThingsToPlace.Count))
             {
                 return [];
             }
@@ -142,7 +139,7 @@ namespace Microtools.Features.DirectHaul
                     _previousShape.Add(cell);
                 }
             }
-            List<IntVec3> placementCells = CalculatePlacementCells(request, spreadStraightRows);
+            List<IntVec3> placementCells = CalculatePlacementCells(request);
 
             if (placementCells.Count > 0)
             {
@@ -165,7 +162,8 @@ namespace Microtools.Features.DirectHaul
         )
         {
             repaired = null;
-            if (previous == null || previous.Count != request.ThingsToPlace.Count || previous.Count != available.Count)
+            if (previous == null || available.Count != request.ThingsToPlace.Count
+                || (previous.Count != available.Count && previous.Count + 1 != available.Count))
             {
                 return false;
             }
@@ -189,6 +187,23 @@ namespace Microtools.Features.DirectHaul
                     origin = pair.Value;
                 }
             }
+            // Extending the selection at rest must not resample all existing
+            // assignments just because the ideal spacing changed by one item.
+            if (previous.Count + 1 == available.Count)
+            {
+                if (affected != null)
+                {
+                    return false;
+                }
+                foreach (var thing in request.ThingsToPlace)
+                {
+                    if (!previous.ContainsKey(thing))
+                    {
+                        affected = thing;
+                        break;
+                    }
+                }
+            }
             if (affected == null)
             {
                 return false;
@@ -200,6 +215,11 @@ namespace Microtools.Features.DirectHaul
                 if (_occupiedPreviewCells.Contains(cell))
                 {
                     continue;
+                }
+                if (!origin.IsValid)
+                {
+                    replacement = cell;
+                    break;
                 }
                 long distance = DistanceSquared(origin, cell);
                 if (distance < bestDistance)
@@ -266,7 +286,7 @@ namespace Microtools.Features.DirectHaul
             return _reservedSetOwned;
         }
 
-        private List<IntVec3> CalculatePlacementCells(PlacementRequest request, bool spreadStraightRows)
+        private List<IntVec3> CalculatePlacementCells(PlacementRequest request)
         {
             int required = request.ThingsToPlace.Count;
             var placementCells = _placementCells;
@@ -276,8 +296,22 @@ namespace Microtools.Features.DirectHaul
                 placementCells.Capacity = required;
             }
 
-            BuildSeedCells(request);
-            InitializeBfsSeeds(_bfsSeedBuffer, request.Map, request.Focus1);
+            var anchor = request.Focus1;
+            var grid = new LineGrid(anchor, request.Focus2);
+            if (grid.SupportsRows(required) && TryBuildLineRows(request, grid))
+            {
+                return placementCells;
+            }
+
+            // Break distance ties in the same direction even on the way back.
+            // A blocked start still uses the player's original anchor.
+            if (grid.Span > 2 && request.Focus1.x > request.Focus2.x)
+            {
+                request = new PlacementRequest(request.ThingsToPlace, request.Map, request.Focus2,
+                    request.Focus1, request.ReservedCells);
+            }
+            BuildSeedCells(request, grid);
+            InitializeBfsSeeds(_bfsSeedBuffer, request.Map, anchor);
 
             if (_bfsQueue.Count == 0)
             {
@@ -289,7 +323,9 @@ namespace Microtools.Features.DirectHaul
                 _bfsQueue.Count > 0 && placementCells.Count < required && depth < BfsMaxSearchDepth
             )
             {
-                ProcessBfsLayer(placementCells, request, spreadStraightRows);
+                CollectBfsLayer(request.Map);
+                SortLayerCellsByHeuristic(_bfsLayerBuffer, request, required - placementCells.Count);
+                AddLayerCellsToResult(_bfsLayerBuffer, placementCells, required);
                 depth++;
             }
 
@@ -368,13 +404,24 @@ namespace Microtools.Features.DirectHaul
             return ComputeDistanceSquaredToPointProjection(point, start, segment, t);
         }
 
-        private void BuildSeedCells(PlacementRequest request)
+        private void BuildSeedCells(PlacementRequest request, LineGrid grid)
         {
             _bfsSeedBuffer.Clear();
             _seedUniqueSet.Clear();
             if (request.Focus1 == request.Focus2)
             {
                 AddSeedIfUnique(request.Focus1);
+                return;
+            }
+
+            int count = request.ThingsToPlace.Count;
+            if (count <= grid.Span && grid.SupportsRows(count))
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    int column = grid.Column(i, count);
+                    AddSeedIfUnique(grid.At(column, 0));
+                }
                 return;
             }
 
@@ -502,9 +549,7 @@ namespace Microtools.Features.DirectHaul
             return nearest;
         }
 
-        private void ProcessBfsLayer(
-            List<IntVec3> placementCells, PlacementRequest request, bool spreadStraightRows
-        )
+        private void CollectBfsLayer(Map map)
         {
             _bfsLayerBuffer.Clear();
             int countInLayer = _bfsQueue.Count;
@@ -517,7 +562,7 @@ namespace Microtools.Features.DirectHaul
             {
                 IntVec3 currentCell = _bfsQueue.Dequeue();
 
-                if (IsCellValidForPlacement(currentCell, request, null))
+                if (IsBaseCellValid(currentCell, map))
                 {
                     _bfsLayerBuffer.Add(currentCell);
                 }
@@ -525,20 +570,9 @@ namespace Microtools.Features.DirectHaul
                 for (int d = 0; d < NeighborDirections.Length; d++)
                 {
                     var neighbor = currentCell + NeighborDirections[d];
-                    TryEnqueueWalkableNeighbor(neighbor, request.Map);
+                    TryEnqueueWalkableNeighbor(neighbor, map);
                 }
             }
-
-            int take = request.ThingsToPlace.Count - placementCells.Count;
-            bool spreadLastLayer = spreadStraightRows && take < _bfsLayerBuffer.Count;
-            SortLayerCellsByHeuristic(_bfsLayerBuffer, request, take);
-            bool horizontal = request.Focus1.z == request.Focus2.z;
-            bool vertical = request.Focus1.x == request.Focus2.x;
-            if (spreadLastLayer && horizontal != vertical)
-            {
-                SpreadStraightRows(_bfsLayerBuffer, request.Focus1, request.Focus2, horizontal, take);
-            }
-            AddLayerCellsToResult(_bfsLayerBuffer, placementCells, request.ThingsToPlace.Count);
         }
 
         private void SortLayerCellsByHeuristic(
@@ -682,83 +716,238 @@ namespace Microtools.Features.DirectHaul
             }
         }
 
-        private void SpreadStraightRows(
-            List<IntVec3> layerCells,
-            IntVec3 start,
-            IntVec3 end,
-            bool horizontal,
-            int take
-        )
+        // One column per step along the major axis, including both endpoints.
+        // Canonicalizing the segment makes the raster independent of drag direction.
+        private readonly struct LineGrid
         {
-            int low = System.Math.Min(horizontal ? start.x : start.z, horizontal ? end.x : end.z);
-            int high = System.Math.Max(horizontal ? start.x : start.z, horizontal ? end.x : end.z);
-            int span = high - low;
-            if (span <= 2)
+            private readonly bool _horizontal;
+            private readonly IntVec3 _start;
+            private readonly int _rise;
+            public readonly int Span;
+
+            public LineGrid(IntVec3 a, IntVec3 b)
+            {
+                int dx = b.x - a.x, dz = b.z - a.z;
+                _horizontal = System.Math.Abs(dx) >= System.Math.Abs(dz);
+                if ((_horizontal ? dx : dz) < 0)
+                {
+                    (a, b) = (b, a);
+                }
+                _start = a;
+                Span = _horizontal ? b.x - a.x : b.z - a.z;
+                _rise = _horizontal ? b.z - a.z : b.x - a.x;
+            }
+
+            public bool IsStraight => _rise == 0;
+
+            // For a steep or very short diagonal, distance from the segment
+            // is a better model than rows offset along a single map axis.
+            public bool SupportsRows(int count) =>
+                Span > 2 && Span < MultiSourceMaxSeedCount
+                && (IsStraight || (2 * System.Math.Abs(_rise) <= Span && Span * Span >= count));
+
+            public int Column(int index, int count)
+            {
+                if (count > Span + 1)
+                {
+                    return index - (count - Span - 1) / 2;
+                }
+                return count == 1 ? Span / 2 : (index * Span + (count - 1) / 2) / (count - 1);
+            }
+
+            public IntVec3 At(int column, int row)
+            {
+                int step = System.Math.Clamp(column, 0, Span);
+                int offset = (step * System.Math.Abs(_rise) + Span / 2) / Span;
+                int across = row + (_rise < 0 ? -offset : offset);
+                return _horizontal
+                    ? new IntVec3(_start.x + column, _start.y, _start.z + across)
+                    : new IntVec3(_start.x + across, _start.y, _start.z + column);
+            }
+        }
+
+        private readonly HashSet<IntVec3> _lineCandidates = [];
+        private readonly List<int> _negativeRow = [];
+        private readonly List<int> _positiveRow = [];
+
+        private bool TryBuildLineRows(PlacementRequest request, LineGrid grid)
+        {
+            int required = request.ThingsToPlace.Count;
+            int length = grid.Span + 1;
+            // A short, wide brush needs end caps. Allow a little extra length
+            // before adding a whole pair of rows for just a few remaining items.
+            int radius = 0;
+            while ((long)(2 * radius + 1) * (length + 2 * System.Math.Max(2, radius + 1)) < required)
+            {
+                radius++;
+            }
+            int height = 2 * radius + 1;
+            int width = System.Math.Max(length + 2 * System.Math.Max(0, radius - 1),
+                (required + height - 1) / height);
+
+            // Give each inner row its full width before dividing the
+            // remainder. An odd remainder gives one side one extra item.
+            AddIdealRow(grid, 0, System.Math.Min(required, width));
+            for (int row = 1; _placementCells.Count < required; row++)
+            {
+                int take = System.Math.Min(required - _placementCells.Count, 2 * width);
+                AddIdealRow(grid, -row, (take + 1) / 2);
+                AddIdealRow(grid, row, take / 2);
+            }
+
+            int blocked = 0;
+            int hole = -1;
+            for (int i = 0; i < _placementCells.Count; i++)
+            {
+                if (!IsBaseCellValid(_placementCells[i], request.Map))
+                {
+                    hole = i;
+                    if (++blocked == 2)
+                    {
+                        break;
+                    }
+                }
+            }
+            if (blocked == 0)
+            {
+                return true;
+            }
+
+            // Sparse strokes need separate seeds. For a broken diagonal,
+            // distance to the segment handles walls better than row offsets.
+            if (required < length || (!grid.IsStraight && blocked > 1))
+            {
+                _placementCells.Clear();
+                return false;
+            }
+            FitRowsToMap(request, grid, width, radius, blocked == 1 ? hole : -1);
+            return true;
+        }
+
+        private void FitRowsToMap(PlacementRequest request, LineGrid grid, int width, int radius, int hole)
+        {
+            int required = request.ThingsToPlace.Count;
+            int length = grid.Span + 1;
+            int left = (width - length) / 2;
+            int right = width - length - left;
+            _bfsSeedBuffer.Clear();
+            for (int column = 0; column < length; column++)
+            {
+                _bfsSeedBuffer.Add(grid.At(column, 0));
+            }
+            InitializeBfsSeeds(_bfsSeedBuffer, request.Map, request.Focus1);
+
+            // Reachability limits the candidates. It never decides which side
+            // of the line gets the remaining items or in which order they appear.
+            _lineCandidates.Clear();
+            int depth = 0;
+            int minDepth = System.Math.Max(radius, right);
+            while (_bfsQueue.Count > 0 && depth < BfsMaxSearchDepth
+                && (depth <= minDepth || _lineCandidates.Count < required))
+            {
+                CollectBfsLayer(request.Map);
+                _lineCandidates.UnionWith(_bfsLayerBuffer);
+                depth++;
+            }
+
+            if (hole >= 0 && TryFillHole(hole))
             {
                 return;
             }
 
-            int axis = horizontal ? start.z : start.x;
-            // A full traversable row in the last BFS layer can be redistributed
-            // without altering the center, the thickness, or distance to the line.
-            int centerCount = 0;
-            foreach (var cell in _placementCells)
+            _placementCells.Clear();
+            CollectRow(grid, 0, left, right, _negativeRow);
+            PlaceRow(grid, 0, _negativeRow, System.Math.Min(required, _negativeRow.Count));
+            for (int row = 1; row < depth && _placementCells.Count < required; row++)
             {
-                int along = horizontal ? cell.x : cell.z;
-                int across = horizontal ? cell.z : cell.x;
-                if (across == axis && along >= low && along <= high)
-                {
-                    centerCount++;
-                }
-            }
-            if (centerCount != span + 1)
-            {
-                return;
+                CollectRow(grid, -row, left, right, _negativeRow);
+                CollectRow(grid, row, left, right, _positiveRow);
+                int remaining = required - _placementCells.Count;
+                int take = System.Math.Min(remaining, _negativeRow.Count + _positiveRow.Count);
+                int negative = System.Math.Clamp((take + 1) / 2,
+                    System.Math.Max(0, take - _positiveRow.Count), _negativeRow.Count);
+                PlaceRow(grid, -row, _negativeRow, negative);
+                PlaceRow(grid, row, _positiveRow, take - negative);
             }
 
-            _straightRowAvailability.Clear();
-            _straightRowSelection.Clear();
-            _straightRowPosition.Clear();
-            foreach (var metric in _bfsLayerLineMetricBuffer)
+            if (_placementCells.Count < required)
             {
-                if (metric.TiePrimary >= low && metric.TiePrimary <= high)
-                {
-                    int across = metric.TieSecondary;
-                    _straightRowAvailability.TryGetValue(across, out int available);
-                    _straightRowAvailability[across] = available + 1;
-                }
+                // A narrow corridor or map boundary may leave room only past
+                // the end caps. Use the nearest remaining reachable cells.
+                _bfsLayerBuffer.Clear();
+                _bfsLayerBuffer.AddRange(_lineCandidates);
+                SortLayerCellsByDistanceToSegment(_bfsLayerBuffer, request.Focus1, request.Focus2, 0);
+                AddLayerCellsToResult(_bfsLayerBuffer, _placementCells, required);
             }
-            for (int i = 0; i < take; i++)
+        }
+
+        private void AddIdealRow(LineGrid grid, int row, int count)
+        {
+            for (int i = 0; i < count; i++)
             {
-                var cell = layerCells[i];
-                int along = horizontal ? cell.x : cell.z;
-                int across = horizontal ? cell.z : cell.x;
-                if (along >= low && along <= high
-                    && _straightRowAvailability.TryGetValue(across, out int available)
-                    && available == span + 1)
+                _placementCells.Add(grid.At(grid.Column(i, count), row));
+            }
+        }
+
+        private bool TryFillHole(int index)
+        {
+            if (_lineCandidates.Count < _placementCells.Count)
+            {
+                return false;
+            }
+            for (int i = 0; i < _placementCells.Count; i++)
+            {
+                if (i != index && !_lineCandidates.Contains(_placementCells[i]))
                 {
-                    _straightRowSelection.TryGetValue(across, out int selected);
-                    _straightRowSelection[across] = selected + 1;
+                    return false;
                 }
             }
 
-            for (int i = 0; i < take; i++)
+            var hole = _placementCells[index];
+            _lineCandidates.ExceptWith(_placementCells);
+            var best = IntVec3.Invalid;
+            long nearest = long.MaxValue;
+            foreach (var candidate in _lineCandidates)
             {
-                var cell = layerCells[i];
-                int along = horizontal ? cell.x : cell.z;
-                int across = horizontal ? cell.z : cell.x;
-                if (along < low || along > high
-                    || !_straightRowSelection.TryGetValue(across, out int selected) || selected == span + 1)
+                long distance = DistanceSquared(hole, candidate);
+                if (distance < nearest)
                 {
-                    continue;
+                    best = candidate;
+                    nearest = distance;
                 }
+            }
+            _placementCells[index] = best;
+            return true;
+        }
 
-                _straightRowPosition.TryGetValue(across, out int position);
-                _straightRowPosition[across] = position + 1;
-                int target = selected == 1
-                    ? low + span / 2
-                    : low + Mathf.RoundToInt((float)span * position / (selected - 1));
-                layerCells[i] = horizontal ? new IntVec3(target, cell.y, across) : new IntVec3(across, cell.y, target);
+        private void CollectRow(LineGrid grid, int row, int left, int right, List<int> columns)
+        {
+            columns.Clear();
+            for (int column = -left; column <= grid.Span + right; column++)
+            {
+                if (_lineCandidates.Contains(grid.At(column, row)))
+                {
+                    columns.Add(column);
+                }
+            }
+        }
+
+        private void PlaceRow(LineGrid grid, int row, List<int> columns, int count)
+        {
+            // Match equally spaced ideals to distinct legal columns. Keep enough
+            // columns for the rest of the row, even across a run of blocked cells.
+            int next = 0;
+            for (int i = 0; i < count; i++)
+            {
+                int ideal = grid.Column(i, count);
+                int last = columns.Count - (count - i);
+                while (next < last && System.Math.Abs(columns[next + 1] - ideal) < System.Math.Abs(columns[next] - ideal))
+                {
+                    next++;
+                }
+                var cell = grid.At(columns[next++], row);
+                _placementCells.Add(cell);
+                _lineCandidates.Remove(cell);
             }
         }
 
@@ -916,23 +1105,6 @@ namespace Microtools.Features.DirectHaul
             }
         }
 
-        private bool IsCellValidForPlacement(
-            IntVec3 cell,
-            PlacementRequest request,
-            ISet<IntVec3> takenCells
-        )
-        {
-            if (!IsBaseCellValid(cell, request.Map))
-            {
-                return false;
-            }
-            if (takenCells != null && takenCells.Contains(cell))
-            {
-                return false;
-            }
-            return true;
-        }
-
         private bool IsBaseCellValid(IntVec3 cell, Map map)
         {
             if (_baseValidCellCache.TryGetValue(cell, out var valid))
@@ -1083,7 +1255,6 @@ namespace Microtools.Features.DirectHaul
             new(-2, 0, 0), new(0, 0, -2), new(0, 0, 2), new(2, 0, 0),
         ];
 
-
         private Dictionary<Thing, IntVec3> MatchPlacementCells(
             IReadOnlyList<Thing> things,
             IReadOnlyList<IntVec3> cells,
@@ -1104,8 +1275,13 @@ namespace Microtools.Features.DirectHaul
                     SetOwner(thing, cell, result);
                 }
             }
-            bool useBottleneck = cells.Count == things.Count && previous.Count == things.Count
-                && things.Count <= BottleneckLimit;
+            bool full = cells.Count == things.Count && previous.Count == things.Count;
+            if (full && cells.Count <= NearbyLimit && cells.Count - result.Count >= 2
+                && TryMatchNearby(things, cells, previous, result))
+            {
+                return result;
+            }
+            bool useBottleneck = full && things.Count <= BottleneckLimit;
             // A large change in the shape is cheaper to solve as one batch than
             // as many independent local searches that traverse the same cells.
             bool batchMatching = useBottleneck && cells.Count - result.Count >= 16;
@@ -1374,19 +1550,98 @@ namespace Microtools.Features.DirectHaul
             assigned[thing] = cell;
         }
 
+        private const int NearbyLimit = 1024;
         private const int BottleneckLimit = 256;
         private const int BottleneckEdgeBudget = 1_048_576;
         private readonly Dictionary<IntVec3, int> _targetIndices = [];
         private long[] _edgeCosts = [];
         private int[] _eligibleSlots = [];
-        private readonly int[] _eligibleSlotCounts = new int[BottleneckLimit];
+        private readonly int[] _eligibleSlotCounts = new int[NearbyLimit];
         private readonly int[] _currentSlots = new int[BottleneckLimit];
-        private readonly int[] _trialSlots = new int[BottleneckLimit];
-        private readonly int[] _slotOwners = new int[BottleneckLimit];
-        private readonly int[] _slotParents = new int[BottleneckLimit];
-        private readonly int[] _slotEpochs = new int[BottleneckLimit];
-        private readonly int[] _itemQueue = new int[BottleneckLimit];
+        private readonly int[] _trialSlots = new int[NearbyLimit];
+        private readonly int[] _slotOwners = new int[NearbyLimit];
+        private readonly int[] _slotParents = new int[NearbyLimit];
+        private readonly int[] _slotEpochs = new int[NearbyLimit];
+        private readonly int[] _itemQueue = new int[NearbyLimit];
         private readonly long[] _minSlotCosts = new long[BottleneckLimit];
+
+        // A change in row density can displace dozens of items even for a
+        // one-tile drag. Build the local edges once, instead of re-searching the
+        // same occupied cells or building a dense distance matrix per frame.
+        private bool TryMatchNearby(
+            IReadOnlyList<Thing> things,
+            IReadOnlyList<IntVec3> cells,
+            IReadOnlyDictionary<Thing, IntVec3> previous,
+            Dictionary<Thing, IntVec3> assigned
+        )
+        {
+            int count = cells.Count;
+            // Larger selections have no dense fallback. Start with the
+            // same two-tile bound, then expand only when necessary.
+            if (TryMatchWithinRadius(things, cells, previous, assigned, 2))
+            {
+                return true;
+            }
+            return count > BottleneckLimit && TryMatchWithinRadius(things, cells, previous, assigned, 6);
+        }
+
+        private bool TryMatchWithinRadius(
+            IReadOnlyList<Thing> things,
+            IReadOnlyList<IntVec3> cells,
+            IReadOnlyDictionary<Thing, IntVec3> previous,
+            Dictionary<Thing, IntVec3> assigned,
+            int radius
+        )
+        {
+            int count = cells.Count;
+            int stride = GenRadial.NumCellsInRadius(radius);
+            if (_eligibleSlots.Length < count * stride)
+            {
+                _eligibleSlots = new int[count * stride];
+            }
+            _targetIndices.Clear();
+            for (int i = 0; i < count; i++)
+            {
+                _targetIndices.Add(cells[i], i);
+            }
+            System.Array.Fill(_slotOwners, -1, 0, count);
+            System.Array.Fill(_trialSlots, -1, 0, count);
+            for (int item = 0; item < count; item++)
+            {
+                if (!previous.TryGetValue(things[item], out var origin))
+                {
+                    return false;
+                }
+                int eligible = 0;
+                for (int i = 0; i < stride; i++)
+                {
+                    if (_targetIndices.TryGetValue(origin + GenRadial.RadialPattern[i], out int slot))
+                    {
+                        _eligibleSlots[item * stride + eligible++] = slot;
+                        if (cells[slot] == origin)
+                        {
+                            _trialSlots[item] = slot;
+                            _slotOwners[slot] = item;
+                        }
+                    }
+                }
+                if (eligible == 0)
+                {
+                    return false;
+                }
+                _eligibleSlotCounts[item] = eligible;
+            }
+            int budget = BottleneckEdgeBudget;
+            if (!CompleteMatching(count, stride, ref budget))
+            {
+                return false;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                assigned[things[i]] = cells[_trialSlots[i]];
+            }
+            return true;
+        }
 
         private void ImproveBottleneck(
             IReadOnlyList<Thing> things,
@@ -1433,6 +1688,11 @@ namespace Microtools.Features.DirectHaul
                 // First try within a cell of the geometric lower bound.
                 double acceptableRadius = System.Math.Sqrt(lower) + 1;
                 long threshold = System.Math.Min(currentMaximum - 1, (long)(acceptableRadius * acceptableRadius));
+                // Never skip a feasible three-tile solution while increasing the radius.
+                if (lower <= 9)
+                {
+                    threshold = System.Math.Min(threshold, 9);
+                }
                 if (TryMatchWithin(count, threshold, ref remaining))
                 {
                     for (int item = 0; item < count; item++)
@@ -1487,7 +1747,6 @@ namespace Microtools.Features.DirectHaul
             remaining -= count * count;
             System.Array.Fill(_slotOwners, -1, 0, count);
             System.Array.Fill(_trialSlots, -1, 0, count);
-            System.Array.Clear(_slotEpochs, 0, count);
             for (int item = 0; item < count; item++)
             {
                 int row = item * count;
@@ -1507,9 +1766,15 @@ namespace Microtools.Features.DirectHaul
                     _slotOwners[slot] = item;
                 }
             }
+            return CompleteMatching(count, count, ref remaining);
+        }
+
+        private bool CompleteMatching(int count, int stride, ref int remaining)
+        {
+            System.Array.Clear(_slotEpochs, 0, count);
             for (int item = 0; item < count; item++)
             {
-                if (_trialSlots[item] < 0 && !FindPath(item, count, ref remaining))
+                if (_trialSlots[item] < 0 && !FindPath(item, stride, ref remaining))
                 {
                     return false;
                 }
@@ -1517,7 +1782,7 @@ namespace Microtools.Features.DirectHaul
             return true;
         }
 
-        private bool FindPath(int start, int count, ref int remaining)
+        private bool FindPath(int start, int stride, ref int remaining)
         {
             int epoch = start + 1;
             int head = 0;
@@ -1533,7 +1798,7 @@ namespace Microtools.Features.DirectHaul
                     return false;
                 }
                 remaining -= eligible;
-                int row = mover * count;
+                int row = mover * stride;
                 for (int i = 0; i < eligible; i++)
                 {
                     int slot = _eligibleSlots[row + i];

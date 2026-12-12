@@ -94,8 +94,7 @@ namespace Microtools.Features.DirectHaul
             var placements = _placementService.Calculate(
                 request,
                 continuesPreview || refreshPreview ? _state.GhostPlacements : null,
-                repairSingleTarget: refreshPreview,
-                spreadStraightRows: isDragging);
+                repairSingleTarget: refreshPreview || extendsSelection);
             ApplyPlacements(placements);
 
             _lastFocus1 = currentFocus1;
