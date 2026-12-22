@@ -1,0 +1,10 @@
+mods:
+  alx.microtools:
+    path: Mods/Microtools
+    exclude: [obj/, bin/]
+  brrainz.harmony:
+    workshop: 2009463077
+  dubwise.dubsperformanceanalyzer.steam:
+    workshop: 2038874626
+profiles:
+  default: [brrainz.harmony, dubwise.dubsperformanceanalyzer.steam, alx.microtools]
