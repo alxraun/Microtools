@@ -1,0 +1,32 @@
+<!-- parents: @.frostline/graph/s-graphics.xml -->
+<m-graphics-engine>
+  <purpose>GraphicsManager, the key-based registry and frame driver for IGraphicObject instances and their tweens, the capability interfaces controllers use to inspect and animate objects, and ShaderManager, which loads the mod's custom shaders from its AssetBundles.</purpose>
+  <statements>
+    <keyed-registry>GraphicsManager holds exactly one IGraphicObject per non-null Key. RegisterGraphicObject with an existing Active key returns the existing object and ignores the new one; with an object in PendingRemoval it sets it back to Active and calls OnRegistered again; a null Key yields null.</keyed-registry>
+    <deferred-removal>UnregisterGraphicObject(key) only marks the object PendingRemoval (and is idempotent). The object keeps updating and rendering until UpdateGraphicObjects finds it PendingRemoval with no active tweens, after which it is disposed and dropped together with its tween links.</deferred-removal>
+    <tween-rules>ApplyTween returns Guid.Empty unless the target key belongs to a registered Active object; applying a tween for a (target key, propertyId) pair kills the running tween of the same pair first. UpdateTweens purges finished tweens at its start and then advances all active tweens with Time.deltaTime; CompleteTween and KillTween act on a tween by its Guid and return false when it is unknown.</tween-rules>
+    <update-isolation>Exceptions thrown by a graphic object's Update or Dispose (including during Clear) are caught and reported with Log.Error; the remaining objects still run. Render exceptions are not caught.</update-isolation>
+    <clear-all>Clear kills every tween, runs one UpdateTweens pass to purge them, disposes every object and empties all registries.</clear-all>
+    <capability-interfaces>IHasAlpha, IHasColor, IHasPadding, IHasPosition, IHasPositionOffset, IHasRadius, IHasSaturation, IHasShader and IHasTarget&lt;T&gt; are single-property capability interfaces; IGraphicObject is an IIdentifiable&lt;object&gt; and IDisposable with a GraphicObjectState (Active or PendingRemoval), OnRegistered, Update and Render. IGraphicsController is the Update/Clear pair a feature calls per frame and on deactivation.</capability-interfaces>
+    <shaders>ShaderManager is a StaticConstructorOnStartup that loads the HSVColorizeCutout and SobelEdgeDetect shaders from the mod's loaded AssetBundles; a shader missing from every bundle is reported with Log.Error and left null.</shaders>
+  </statements>
+  <codemap>
+<![CDATA[
+* `GraphicsManager` : `IGraphicsManager`
+* `GraphicsManager._graphicObjects` : `Dictionary<object, IGraphicObject>` keyed by `IGraphicObject.Key`
+* `GraphicsManager.RegisterGraphicObject` -> `graphicObject.Key == null` => null | `_graphicObjects.TryGetValue(key)` -> `existingObject.State == GraphicObjectState.PendingRemoval` => `State = Active` + `OnRegistered()` | `State = Active` + `OnRegistered()` + `_graphicObjects.Add`
+* `GraphicsManager.UnregisterGraphicObject` -> `GraphicObjectState.PendingRemoval`
+* `GraphicsManager.ApplyTween` -> `targetObject.State != GraphicObjectState.Active` => `Guid.Empty` | `existingTween.PropertyId == propertyId` => `KillTween` -> `new Tween<TValue>` -> `_activeTweens.Add` + `_objectToActiveTweenIds[targetKey].Add`
+* `GraphicsManager.KillTween` -> `ITween.Kill` -> `_finishedTweenKeysToRemove.Add`
+* `GraphicsManager.KillAllTweensForTarget` -> `KillTween`
+* `GraphicsManager.UpdateTweens` -> `_finishedTweenKeysToRemove` -> `_activeTweens.Remove` + `RemoveTweenFromObjectLinks` -> `ITween.Update(Time.deltaTime)`
+* `GraphicsManager.UpdateGraphicObjects` -> `IGraphicObject.Update` -> `State == GraphicObjectState.PendingRemoval && tweenIds.Count == 0` => `IGraphicObject.Dispose` + `_graphicObjects.Remove` + `_objectToActiveTweenIds.Remove`
+* `GraphicsManager.RenderGraphicObjects` -> `IGraphicObject.Render`
+* `GraphicsManager.Clear` -> `KillTween` -> `UpdateTweens` -> `IGraphicObject.Dispose` -> `_graphicObjects.Clear` + `_activeTweens.Clear` + `_objectToActiveTweenIds.Clear`
+* `ShaderManager..cctor` -> `LoadedModManager.GetMod<MicrotoolsMod>.Content.assetBundles.loadedAssetBundles` -> `AssetBundle.LoadAsset<Shader>("HSVColorizeCutout" | "SobelEdgeDetect")` == null => `Log.Error`
+* `GraphicObjectState` == `Active | PendingRemoval`
+* `IIdentifiable<TKey>` -> `TKey Key`
+* `IGraphicsController` -> `Update | Clear`
+]]>
+  </codemap>
+</m-graphics-engine>

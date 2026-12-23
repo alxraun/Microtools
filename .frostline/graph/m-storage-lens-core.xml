@@ -1,0 +1,29 @@
+<!-- parents: @.frostline/graph/s-storage-lens.xml -->
+<m-storage-lens-core>
+  <purpose>StorageLens feature orchestration and its shared State: ThingsProvider computes which visible things the selected storage could store, AllowanceProvider computes per-def whether it currently accepts them, and both results feed the input handler and overlays.</purpose>
+  <statements>
+    <feature-frame>StorageLens.Update runs ThingsProvider.Update, AllowanceProvider.Update, InputHandler.ProcessInputEvents and then, gated by a 1-tick Throttler, GraphicsController_ThingOverlay.Update.</feature-frame>
+    <activation-contract>CanActivate is true when the setting is on and the single selected object is an IStoreSettingsParent; while active it additionally requires Find.CurrentMap and the single selection to be unchanged. Activate records map and storage in State and calls UIManager.CaptureUIState; Deactivate optionally restores the UI, clears overlays and State.</activation-contract>
+    <storable-set>ThingsProvider fills State.StorableForSelectedStorageInView from listerThings HaulableEver with things whose def.EverStorable(false) and whose def the selected storage's parent filter allows, kept when visible and unfogged; it also adds the carried thing of every spawned, visible pawn under the same def and filter conditions. A full recalculation runs every 5 ticks or when a delta check sees the lister state hash change or a snapshot thing become null, destroyed or change stack count; otherwise the previous set is kept.</storable-set>
+    <allowance-map>AllowanceProvider rebuilds State.AllowanceStatesForSelectedStorage every frame as ThingDef to SelectedStorage.GetStoreSettings().filter.Allows(def), one entry per def of the visible storable things; with no storage or filter the map is empty.</allowance-map>
+    <state-handles>Beside map, storage and the two result sets, State holds the reflection handles to the vanilla UI (Inspector, Selector, quick-search widget/filter/text property, thing filter state) and the UI snapshot fields; Clear resets all of them.</state-handles>
+  </statements>
+  <codemap>
+<![CDATA[
+* `StorageLens` : `IMicrotoolsFeature` + `IExposable`
+* `StorageLens..ctor(IGraphicsManager, Input)` -> `ThingsProvider` + `AllowanceProvider` + `ActionDispatcher` + `InputHandler` + `UIManager` + `GraphicsController_ThingOverlay` + `Throttler(GraphicsUpdateIntervalTicks)`
+* `StorageLens.CanActivate` -> `!enableStorageLens` => `Deactivate` + false | `IsActive` => `State.CurrentMap == Find.CurrentMap && State.SelectedStorage == Find.Selector.SingleSelectedObject` | `Find.Selector.SingleSelectedObject is IStoreSettingsParent`
+* `StorageLens.Activate` -> `State.CurrentMap = Find.CurrentMap` + `State.SelectedStorage = SingleSelectedObject as IStoreSettingsParent` -> `UIManager.CaptureUIState`
+* `StorageLens.Deactivate` -> `restoreUIStateOnDeactivate` => `ActionDispatcher.SetSelection(State.UISnapshot_SelectedObject)` + `SetOpenTab(State.UISnapshot_OpenTabType)` + `SetSearchText(State.UISnapshot_StorageTabSearchText)` + `SetStorageTabScrollPosition(State.UISnapshot_StorageTabScrollPosition)` -> `GraphicsController_ThingOverlay.Clear` -> `State.Clear`
+* `StorageLens.Update` -> `ThingsProvider.Update` -> `AllowanceProvider.Update` -> `InputHandler.ProcessInputEvents` -> `_graphicsUpdateThrottler.ShouldExecute()` => `GraphicsController_ThingOverlay.Update`
+* `ThingsProvider.Update` -> `_fullRecalculationThrottler.ShouldExecute()` => `PerformFullRecalculation` | `PerformDeltaUpdate` -> `State.StorableForSelectedStorageInView`
+* `PerformFullRecalculation` -> `Map.listerThings.ThingsInGroup(ThingRequestGroup.HaulableEver)` + `ThingDef.EverStorable(false)` + `ThingFilter.Allows` -> `TryProcessSingleThingOnGround` -> `Map.mapPawns.AllPawnsSpawned` -> `TryProcessCarriedThingByPawn` -> `Pawn_CarryTracker.CarriedThing`
+* `PerformFullRecalculation` -> `Map.listerThings.StateHashOfGroup(ThingRequestGroup.HaulableEver)` => `_lastHaulableEverHash`
+* `PerformDeltaUpdate` -> `StateHashOfGroup != _lastHaulableEverHash | thing == null | Destroyed | stackCount != entry.Value` => `PerformFullRecalculation`
+* `TryProcessSingleThingOnGround` -> `Thing.PositionHeld` -> `CellRect.Contains && !fogGrid.IsFogged` => `_visibleItemsCache.Add`
+* `AllowanceProvider.Update` -> `IStoreSettingsParent.GetStoreSettings().filter.Allows(def)` -> `State.AllowanceStatesForSelectedStorage`
+* `State` -> `CurrentMap | SelectedStorage | StorableForSelectedStorageInView | AllowanceStatesForSelectedStorage | Inspector | Selector | QuickSearchWidget | QuickSearchFilter | QuickSearchTextProperty | ThingFilterState | UISnapshot_SelectedObject | UISnapshot_OpenTabType | UISnapshot_StorageTabSearchText | UISnapshot_StorageTabScrollPosition`
+* `State.Clear` => `CurrentMap = null | SelectedStorage = null | collections.Clear() | handles = null`
+]]>
+  </codemap>
+</m-storage-lens-core>

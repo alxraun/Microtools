@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-storage-lens-interaction.xml
 using Verse;
 
 namespace Microtools.Features.StorageLens

@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-storage-mode-zone-edit.xml
 using System.Linq;
 using RimWorld;
 using Verse;

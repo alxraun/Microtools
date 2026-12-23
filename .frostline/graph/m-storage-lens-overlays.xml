@@ -1,0 +1,25 @@
+<!-- parents: @.frostline/graph/s-storage-lens.xml -->
+<m-storage-lens-overlays>
+  <purpose>StorageLens overlays: a tinted copy of each visible storable thing's silhouette, green when the selected storage accepts its def and red when it does not, kept in sync with the set of visible storable things.</purpose>
+  <statements>
+    <overlay-model>GraphicObject_ThingOverlay is keyed by (thing, type) and redraws the thing's replicated mesh and matrix (m-render-replicator) lifted by one Altitudes.AltInc, on a private material copy switched to the HSVColorizeCutout shader; the property block carries the tint as _Color, alpha as _EffectBlendFactor, saturation blend 0.5, brightness blend 0, cutoff 0.5 and the original material colour as _OriginalBaseColor.</overlay-model>
+    <tracked-parts>An overlay re-replicates when the thing's parent holder, position, DrawPos, rotation, stack count or stuff changes; it marks itself PendingRemoval when the thing is destroyed or no longer spawned (or parent-spawned), or when its shader switch fails.</tracked-parts>
+    <sync>GraphicsController_ThingOverlay reconciles its entries with State.StorableForSelectedStorageInView each update: entries no longer in the set fade out and are unregistered, new things get an overlay at alpha 0 that fades in, things pending removal are revived, and every entry's colour is set from AllowanceStatesForSelectedStorage (green allowed, red disallowed). The set is cleared when the overlays setting is off.</sync>
+    <fades>Fade-out lasts 0.05 s; fade-in lasts 0.05 s on the first activation after a clear and 0.2 s afterwards.</fades>
+  </statements>
+  <codemap>
+<![CDATA[
+* `GraphicsController_ThingOverlay..ctor(IGraphicsManager, State)` -> `_entries` + `_thingsToAddList | _thingsToUpdateList | _thingsToRemoveList`
+* `GraphicsController_ThingOverlay.Update` -> `!enableStorageLensOverlays` => `ClearInternal` | `State.StorableForSelectedStorageInView` -> `RemoveOverlays` -> `AddNewOverlays` -> `UpdateExistingOverlays`
+* `State.AllowanceStatesForSelectedStorage.TryGetValue(thing.def)` => `AllowedColor | DisallowedColor` -> `IHasColor.Color`
+* `AddNewOverlays` -> `new GraphicObject_ThingOverlay(Thing)` -> `IGraphicsManager.RegisterGraphicObject` -> `ApplyFadeIn(FadeInDuration | SubsequentFadeInDuration)`
+* `UpdateExistingOverlays` -> `GraphicObjectState == PendingRemoval` => `IGraphicsManager.RegisterGraphicObject` -> `ApplyFadeIn`
+* `RemoveOverlays | ClearInternal` -> `ApplyFadeOut` -> `IGraphicsManager.UnregisterGraphicObject`
+* `GraphicObject_ThingOverlay..ctor(Thing)` -> `new CachingThingRenderDataProvider(Thing, TrackedStateParts.ParentHolder | Position | DrawPos | Rotation | StackCount | Stuff, copyMaterialForClient: true)`
+* `GraphicObject_ThingOverlay.Key` == `(Thing, typeof(GraphicObject_ThingOverlay))`
+* `GraphicObject_ThingOverlay.Update` -> `CachingThingRenderDataProvider.GetRenderData` -> `Material.shader = ShaderManager.HSVColorizeCutoutShader` -> `MaterialPropertyBlock.SetColor | SetFloat(_Color | _EffectBlendFactor | _OriginalBaseColor | _SaturationBlendFactor | _BrightnessBlendFactor | _Cutoff)`
+* `GraphicObject_ThingOverlay.Update` -> `!SpawnedOrAnyParentSpawned | shader != HSVColorizeCutoutShader` => `GraphicObjectState.PendingRemoval`
+* `GraphicObject_ThingOverlay.Render` -> `UnityEngine.Graphics.DrawMesh`
+]]>
+  </codemap>
+</m-storage-lens-overlays>

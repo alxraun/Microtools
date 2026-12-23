@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-render-replicator.xml
 using Verse;
 
 namespace Microtools.Graphics.Replicator

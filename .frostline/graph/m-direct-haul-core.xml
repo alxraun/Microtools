@@ -1,0 +1,37 @@
+<!-- parents: @.frostline/graph/s-direct-haul.xml -->
+<m-direct-haul-core>
+  <purpose>The DirectHaul feature itself: activation and per-frame orchestration of its placement, overlay and job subsystems, the per-thing status model (None, Pending, Held) implemented by ThingStateManager over State.TrackedThings, commit of ghost placements, and persistence of tracked things with the map.</purpose>
+  <statements>
+    <activation-gate>DirectHaul.CanActivate requires enableDirectHaul, the 10x modifier not being held, the same map while active, and at least one selected haulable thing; Activate only records the map and IsActive.</activation-gate>
+    <feature-frame>DirectHaul.Update runs PlacementManager.Update, then the ghost and radius-indicator controllers, then drag audio, and on IsClick or IsDrag commits through ActionDispatcher.PlaceItems. ConstantUpdate runs the status-overlay controller. Deactivate clears State, placement cache, ghosts, radius indicator and drag audio.</feature-frame>
+    <status-model>Every tracked thing has exactly one DirectHaulStatus: Pending with a LocalTargetInfo target cell, or Held with an invalid target; untracked things are None. State.TrackedThings is the single source of truth; AllPendingThings, AllHeldThings and PendingTargetCells of ThingStateManager are derived caches rebuilt from it by RecalculateCaches.</status-model>
+    <set-pending>ThingStateManager.SetPending(thing, target) registers or retargets a thing as Pending and replaces its caches entry. Events: a new thing raises PendingAdded; Pending with a changed cell raises PendingTargetChanged (same cell raises nothing); Held raises HeldRemoved then PendingAdded.</set-pending>
+    <set-held>ThingStateManager.SetHeld(thing) only transitions a Pending thing to Held, raising PendingRemoved and HeldAdded. An untracked thing (None) or an already Held thing is ignored; SetHeld never adds a thing to tracking.</set-held>
+    <remove>ThingStateManager.Remove(thing) drops the tracking entry and its caches entry, raising PendingRemoved for a Pending thing or HeldRemoved for a Held one; an untracked thing is a no-op. The list overload removes each thing in turn.</remove>
+    <place-items>ActionDispatcher.PlaceItems turns every State.GhostPlacements entry into SetPending(thing, cell) and plays Designate_Haul; with no ghost placements it plays ClickReject and changes nothing. PlaceItems is the only producer of Pending status.</place-items>
+    <persistence>PersistentData saves TrackedThings with the map as two parallel Scribe lists, "thingKeys" by reference and "dataValues" deep (status, targetCell). On PostLoadInit entries whose thing or data is null are dropped and RecalculateCaches rebuilds the caches, raising CachesRecalculated.</persistence>
+  </statements>
+  <codemap>
+<![CDATA[
+* `DirectHaul` : `IMicrotoolsFeature` + `IExposable`
+* `DirectHaul..ctor(IGraphicsManager, Input)` -> `new PersistentData` + `new ThingStateManager(State)` + `new PlacementService` + `new ActionDispatcher(ThingStateManager, State)` + `new PlacementManager(PlacementService, ThingStateManager, State, Input)` + `new GraphicsController_Ghost` + `new GraphicsController_RadiusIndicator` + `new GraphicsController_StatusOverlay` + `new DragSound`
+* `MicrotoolsMod.Settings.enableDirectHaul && !Input.IsModifierIncrement10xKeyDown && State.CurrentMap == Find.CurrentMap && Utils.GetSelectedHaulableThings(State.SelectedThings).Any()` => `DirectHaul.CanActivate == true`
+* `DirectHaul.Activate` -> `State.CurrentMap = Find.CurrentMap`
+* `DirectHaul.Update` -> `PlacementManager.Update` -> `GraphicsController_Ghost.Update` + `GraphicsController_RadiusIndicator.Update` -> `DragSound` -> `Input.IsClick | Input.IsDrag` => `ActionDispatcher.PlaceItems`
+* `ActionDispatcher.PlaceItems` -> `State.GhostPlacements.Count == 0` => `SoundDefOf.ClickReject` | `ThingStateManager.SetPending(thing, cell)` + `SoundDefOf.Designate_Haul`
+* `DirectHaul.ConstantUpdate` -> `GraphicsController_StatusOverlay.Update`
+* `DirectHaul.ConstantClear` -> `GraphicsController_StatusOverlay.Clear`
+* `DirectHaul.Deactivate` -> `State.Clear` + `PlacementManager.Reset` + `GraphicsController_Ghost.Clear` + `GraphicsController_RadiusIndicator.Clear` + `DragSound.End`
+* `DirectHaul.ExposeData` -> `PersistentData.ExposeData` -> `Scribe.mode == LoadSaveMode.Saving` => `_thingKeys + _dataValues` -> `Scribe_Collections.Look("thingKeys", LookMode.Reference)` + `Scribe_Collections.Look("dataValues", LookMode.Deep)` -> `Scribe.mode == LoadSaveMode.PostLoadInit` => `State.TrackedThings` + `ThingStateManager.RecalculateCaches`
+* `State` -> `CurrentMap | SelectedThings | GhostPlacements | TrackedThings`
+* `DirectHaulStatus` == `None | Pending | Held`
+* `ThingStateManager` -> `_allPendingThings | _allHeldThings | _pendingTargetCells` <- `State.TrackedThings`
+* `ThingStateManager.SetPending` -> `TrackedThings[thing] = (Pending, targetCell)` => `PendingAdded | PendingTargetChanged | HeldRemoved + PendingAdded`
+* `ThingStateManager.SetHeld` -> `Status == Pending` => `TrackedThings[thing] = (Held, LocalTargetInfo.Invalid)` -> `PendingRemoved + HeldAdded`
+* `ThingStateManager.Remove` => `PendingRemoved | HeldRemoved`
+* `ThingStateManager.RecalculateCaches` -> `CachesRecalculated`
+* `ThingStateManager` -> `PendingAdded | PendingTargetChanged | PendingRemoved | HeldAdded | HeldRemoved | CachesRecalculated`
+* `ThingStateManager` -> `GetStatus | GetTarget | AllPendingThings | AllHeldThings | AllTrackedThings | PendingTargetCells | PendingSelectedThings | HeldSelectedThings | UntrackedSelectedThings`
+]]>
+  </codemap>
+</m-direct-haul-core>

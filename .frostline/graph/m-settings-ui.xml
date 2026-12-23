@@ -1,0 +1,26 @@
+<!-- parents: @.frostline/graph/p-microtools.xml -->
+<m-settings-ui>
+  <purpose>Immediate-mode drawing of the Microtools mod settings window: a scrollable list of feature sections with checkbox rows and a reset button, built from static reusable widgets in Microtools.UI.Components.</purpose>
+  <statements>
+    <window-entry>MicrotoolsSettingsDraw.DrawSettings delegates entirely to ModSettingsContainer.Draw; it is the only drawing entry reached from MicrotoolsMod.DoSettingsWindowContents.</window-entry>
+    <sections>ModSettingsContainer draws one scroll view with: a Storage Lens FeatureSection bound to storageLensSettings.enableStorageLens containing the overlay, restore-UI, auto-open-tab, focus-on-click and focus-on-hover rows (hover row disabled unless click focus is on, with a description that depends on that state); then a Direct Haul FeatureSection bound to enableDirectHaul containing only the radius-indicator and invert-keys rows; then SettingsResetButton.</sections>
+    <feature-section-toggle>FeatureSection draws a highlighted header with label, optional description and a checkbox image; an invisible button over the whole header flips the enabled flag, plays the checkbox sound and is the only way the value changes. Section content is drawn indented by ItemPadding only while enabled.</feature-section-toggle>
+    <settings-item-toggle>SettingsItem draws a label, optional description and checkbox image; an invisible button over the whole row invokes onValueChanged(!currentValue) and plays the checkbox sound unless the row is disabled, in which case it also skips the mouseover highlight. The widget's own checkbox toggle is discarded; the currentValue passed in is the displayed state.</settings-item-toggle>
+    <reset-button>SettingsResetButton calls settings.ResetToDefaults(), shows a PositiveEvent message and plays the Click sound; it is a no-op when listing or settings is null.</reset-button>
+    <stateless-widgets>ActionButton, Constants, FeatureSection, SettingsItem and SettingsResetButton are static classes without mutable state; the only persistent state is ModSettingsContainer's static scroll position. Widgets mutate settings exclusively through ref parameters and callbacks.</stateless-widgets>
+  </statements>
+  <codemap>
+<![CDATA[
+* `MicrotoolsSettingsDraw.DrawSettings` -> `ModSettingsContainer.Draw`
+* `ModSettingsContainer.Draw` -> `Widgets.BeginScrollView` -> `Listing_Standard.Begin` -> `FeatureSection.Draw` + `SettingsItem.Draw` + `SettingsResetButton.Draw` -> `Listing_Standard.End` -> `Widgets.EndScrollView`
+* `FeatureSection.Draw(ref settings.storageLensSettings.enableStorageLens)` -> `SettingsItem.Draw` x5 -> `enableStorageLensOverlays | restoreUIStateOnDeactivate | openStorageTabAutomatically | FocusItemInTabOnClick | FocusItemInTabOnHover`
+* `SettingsItem.Draw(disabled: !FocusItemInTabOnClick)` -> `FocusItemInTabOnHover`
+* `FeatureSection.Draw(ref settings.enableDirectHaul)` -> `SettingsItem.Draw` -> `enableRadiusIndicator | invertStandardAndStorageKeys`
+* `SettingsResetButton.Draw` -> `MicrotoolsSettings.ResetToDefaults` + `Messages.Message` + `SoundDefOf.Click`
+* `FeatureSection.Draw` -> `FeatureSection.DrawHeader` -> `Widgets.ButtonInvisible` => `isEnabled = !isEnabled` + `SoundDefOf.Checkbox_TurnedOn | SoundDefOf.Checkbox_TurnedOff` -> `drawContentAction`
+* `SettingsItem.Draw` -> `SettingsItem.CalculateDimensions` -> `Widgets.Checkbox` -> `Widgets.ButtonInvisible && !disabled` => `onValueChanged(!currentValue)`
+* `ActionButton.Draw` -> `Widgets.ButtonText` => `onClick`
+* `Constants` -> `ElementGap | DescriptionGap | ItemPadding | CheckboxSize | CheckboxRightMargin | SectionGap | TextHorizontalPadding | ButtonWidth | ButtonHeight`
+]]>
+  </codemap>
+</m-settings-ui>

@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-direct-haul-hooks.xml
 using System.Collections.Generic;
 using HarmonyLib;
 using Microtools.Features.DirectHaul;

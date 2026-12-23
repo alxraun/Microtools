@@ -1,0 +1,34 @@
+<!-- parents: @.frostline/graph/p-microtools.xml -->
+<m-release>
+  <purpose>Scripts/release.py: build the product assembly, stage and verify a clean copy of the shipped mod, package it with checksums, and publish an immutable GitHub Release for a Semantic Version.</purpose>
+  <statements>
+    <versioning>The version argument must be SemVer with an optional leading v and no build metadata; the tag is v&lt;version&gt;, the artifact directory is artifacts/v&lt;version&gt;, and a version containing "-" is published as a prerelease.</versioning>
+    <build-steps>build() wipes artifacts/.build, requires Mods/Microtools/AssetBundles to exist, runs dotnet build of Microtools.csproj in Release with -p:Version=&lt;version&gt;, then stages, verifies, zips and writes checksums before removing the .build directory.</build-steps>
+    <stage-mod>stage_mod copies Mods/Microtools into artifacts/.build/stage/Microtools excluding obj, bin, .git, .gitignore and *.pdb, then injects <![CDATA[<modVersion>]]> into the staged About.xml (replacing an existing element or inserting it after <![CDATA[<name>]]>); the source tree is never modified.</stage-mod>
+    <verify-stage>verify_stage requires 1.7/Assemblies/Microtools.dll, no .pdb anywhere in the stage, the modVersion element in About.xml, the version string embedded in Microtools.dll, and AssetBundles/alx_microtools_shaders_{linux,win,mac}; the zip must be at least 10 KiB.</verify-stage>
+    <outputs>The release artifacts are artifacts/v&lt;version&gt;/Microtools-&lt;version&gt;.zip (deflated, rooted at the Microtools folder) and checksums.txt holding the sha256 of the zip.</outputs>
+    <dry-run>--dry-run performs build and verification only and touches neither Git nor GitHub.</dry-run>
+    <preflight>Publishing requires a remote tag that is absent or already pointing at HEAD (tags are never moved), a clean tree unless --resume, GitHub CLI authentication, ADMIN/MAINTAIN/WRITE permission, HEAD being an ancestor of the default branch, and no published release for the tag; an existing release must be a draft and may only be resumed with --resume.</preflight>
+    <smoke-suite-before-publish>Unless --skip-tests is given, Scripts/test.py must exit 0 before anything is published; a failure aborts with exit 1 and nothing is tagged.</smoke-suite-before-publish>
+    <publish-flow>publish creates an annotated tag at HEAD if missing and pushes it, creates the release as a draft with --verify-tag using either the CHANGELOG.md section <![CDATA[`## [version]`]]> or GitHub-generated notes, uploads the zip and checksums with --clobber, verifies remote asset sizes against local files, and only then clears the draft flag.</publish-flow>
+    <exit-codes>The script exits 0 on success (including dry run), 1 on any ReleaseError, missing dotnet SDK or interruption, and 2 on an invalid version argument.</exit-codes>
+    <workshop-manual>The Steam Workshop upload is not automated; the script only reminds to attach the same zip manually.</workshop-manual>
+  </statements>
+  <codemap>
+<![CDATA[
+* `main` -> `argparse` -> `SEMVER.match(version)` => `tag = "v" + version` | `return 2`
+* `main` -> `shutil.which("dotnet")` == null => `return 1`
+* `main` -> `detect_repo` -> `build` -> `args.dry_run` => `return 0` | `preflight` -> `args.skip_tests` => `skipped | run_tests` -> `publish` -> `return 0`
+* `ReleaseError | KeyboardInterrupt` -> `fail` => `return 1`
+* `build` -> `dotnet build Microtools.csproj -c Release -p:Version=version` -> `stage_mod` -> `verify_stage` -> `package` -> `hashlib.sha256` -> `checksums.txt`
+* `stage_mod` -> `shutil.copytree(Mods/Microtools, artifacts/.build/stage/Microtools)` -> `About.xml` => `<modVersion>version</modVersion>`
+* `verify_stage` -> `1.7/Assemblies/Microtools.dll` + `!*.pdb` + `About.xml` + `AssetBundles/alx_microtools_shaders_linux | _win | _mac` => `ReleaseError`
+* `package` -> `zipfile` -> `Microtools-<version>.zip` -> `size < 10 KiB` => `ReleaseError`
+* `preflight` -> `git_state` -> `gh auth status` -> `gh repo view --json viewerPermission` -> `git merge-base --is-ancestor` -> `gh release view` => `ReleaseError`
+* `run_tests` -> `Scripts/test.py` => `returncode != 0` => `ReleaseError`
+* `publish` -> `git tag -a` -> `git push origin refs/tags/tag` -> `release_notes` -> `gh release create --draft --verify-tag` -> `gh release upload --clobber` -> `gh release view --json assets` -> `gh release edit --draft=false`
+* `release_notes` -> `CHANGELOG.md` => `--notes-file | --generate-notes`
+* `"-" in version` => `--prerelease`
+]]>
+  </codemap>
+</m-release>

@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-render-replicator.xml
 using System.Collections.Generic;
 using LudeonTK;
 using RimWorld;

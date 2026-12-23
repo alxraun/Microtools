@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-core.xml
 using HarmonyLib;
 using Microtools.Settings;
 using UnityEngine;

@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-direct-haul-hooks.xml
 using System.Collections.Generic;
 using RimWorld;
 using UnityEngine;

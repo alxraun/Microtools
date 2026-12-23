@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-settings-ui.xml
 namespace Microtools.UI.Components
 {
     public static class Constants

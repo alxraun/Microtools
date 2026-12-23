@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-storage-lens-core.xml
 using Microtools.Graphics;
 using RimWorld;
 using Verse;

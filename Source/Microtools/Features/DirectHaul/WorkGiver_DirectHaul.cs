@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-direct-haul-job.xml
 using System.Collections.Generic;
 using System.Linq;
 using RimWorld;

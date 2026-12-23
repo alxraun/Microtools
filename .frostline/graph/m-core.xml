@@ -1,0 +1,50 @@
+<!-- parents: @.frostline/graph/p-microtools.xml -->
+<m-core>
+  <purpose>Mod entry point, the per-map runtime host that owns features, graphics and input, and the shared utilities every feature builds on: structured logging, mouse/drag input, realtime throttling, drag audio and selection/hit queries.</purpose>
+  <statements>
+    <mod-entry>MicrotoolsMod is the Mod entry: it loads MicrotoolsSettings as the mod settings, applies the "Microtools" Harmony patch category once, and delegates DoSettingsWindowContents to MicrotoolsSettingsDraw.</mod-entry>
+    <map-lifecycle>MicrotoolsMapComponent is active only while Find.CurrentMap is its own map and no world view is selected. On losing activation it deactivates the active feature and calls ConstantClear on every feature; it does not call ConstantClear when the modifier key is merely released.</map-lifecycle>
+    <feature-selection>While Microtools_ModifierKey is held, the component activates the first feature whose CanActivate returns true, in the fixed order StorageLens, DirectHaulStorageMode, DirectHaul. Exactly one feature is active at a time; releasing the key deactivates it and resets Input.</feature-selection>
+    <feature-contract>IMicrotoolsFeature is IExposable with CanActivate, Activate, Update and Deactivate, plus ConstantUpdate (called every active frame for every feature, active or not) and ConstantClear (called when the component deactivates).</feature-contract>
+    <frame-order>Each active map component update runs ConstantUpdate for all features, then the active feature's Update, then IGraphicsManager.UpdateTweens, UpdateGraphicObjects and RenderGraphicObjects in that order.</frame-order>
+    <input-capture>Input.OnGUI runs only while the modifier key is held and the active feature still reported CanActivate true in the last Update; all feature input is read from that single per-map Input instance.</input-capture>
+    <input-state-machine>Input tracks a left-button gesture as Idle, Pressed, Dragging or Released. OnGUI exposes one-frame flags IsMouseDown, IsClick, IsDrag, IsDragStart, IsDragEnd and IsDragChanged; a click is a press released on the start cell, a drag starts when the cell changes, right-click or the Cancel binding ends a gesture, and the Released state returns to Idle with every flag cleared on the next OnGUI.</input-state-machine>
+    <map-state-persistence>Of all features only DirectHaul persists with the map, scribed under the "DirectHaul" node; StorageLens and DirectHaulStorageMode have empty ExposeData.</map-state-persistence>
+    <map-component-lookup>Map.GetMicrotoolsMapComponent and Thing.GetMicrotoolsMapComponent resolve MicrotoolsMapComponent through a ConditionalWeakTable cache with a last-map fast path; a Thing resolves via MapHeld ?? Map and a null map yields null.</map-component-lookup>
+    <log-event-tokens>Log does not validate or rewrite the event string: it is written verbatim, so callers that pass prose (for example MicrotoolsSettings' load-fallback warnings or the bracketed messages of GraphicsManager and ShaderManager) produce prose in the event position instead of a dot-notated token.</log-event-tokens>
+    <throttler-realtime>Throttler measures Time.realtimeSinceStartup, not game ticks; an interval given in ticks is converted at 60 ticks per second, the first call can be primed to execute immediately, and ResetExecutionTime or ForceNextExecutionAndResetInterval re-arm it. ThrottledValue&lt;T&gt; caches a factory result and recomputes it only when unprimed or when its throttler fires; Invalidate only marks it unprimed.</throttler-realtime>
+    <drag-sound>DragSound plays a looping sustainer (with a TimeSinceDrag parameter) while a drag runs, a one-shot each time hasChanged is true, and End stops the sustainer; a null SoundDef disables the corresponding part.</drag-sound>
+    <selected-haulable>Utils.GetSelectedHaulableThings fills the result with the currently selected Things whose def.EverHaulable is true, in selector order.</selected-haulable>
+    <thing-under-mouse>Utils.GetInteractableThingUnderMouse targets only pawns and non-building items under the mouse without requiring selectability; for a pawn it returns the pawn's carried thing when that passes the filter, otherwise the pawn itself, and it returns the first match or null.</thing-under-mouse>
+    <defs>MicrotoolsDefOf exposes the mod's XML defs used by code: KeyBindingDef Microtools_ModifierKey, WorkGiverDef Microtools_DirectHaul_WorkGiver and JobDef Microtools_DirectHaul.</defs>
+  </statements>
+  <codemap>
+<![CDATA[
+* `MicrotoolsMod..ctor` -> `Mod.GetSettings<MicrotoolsSettings>` + `Harmony.PatchCategory(MicrotoolsMod.Assembly, "Microtools")`
+* `MicrotoolsMod.DoSettingsWindowContents` -> `MicrotoolsSettingsDraw.DrawSettings`
+* `MicrotoolsMapComponent..ctor` -> `new GraphicsManager` + `new Input` + `new DirectHaul(IGraphicsManager, Input)` + `new DirectHaulStorageMode(IGraphicsManager, Input)` + `new StorageLens(IGraphicsManager, Input)`
+* `MicrotoolsMapComponent._features` == `[StorageLens, DirectHaulStorageMode, DirectHaul]`
+* `Find.CurrentMap != map || WorldRendererUtility.WorldSelected` => `DeactivateActiveFeature` + `IMicrotoolsFeature.ConstantClear` + `IsActive = false`
+* `MicrotoolsMapComponent.MapComponentUpdate` -> `IMicrotoolsFeature.ConstantUpdate` -> `Input.IsMicrotoolsModifierKeyPressed` => `FindFirstActivatableFeature` -> `IMicrotoolsFeature.Activate` -> `IMicrotoolsFeature.CanActivate` == true => `IMicrotoolsFeature.Update` + `_shouldCaptureInput = true` | `DeactivateActiveFeature`
+* `Input.IsMicrotoolsModifierKeyPressed` == false => `DeactivateActiveFeature` -> `IMicrotoolsFeature.Deactivate` + `Input.Reset`
+* `MicrotoolsMapComponent.MapComponentOnGUI` -> `Input.IsMicrotoolsModifierKeyPressed && _shouldCaptureInput` => `Input.OnGUI`
+* `MicrotoolsMapComponent.ExposeData` -> `Scribe.EnterNode("DirectHaul")` -> `DirectHaul.ExposeData` -> `Scribe.mode == LoadSaveMode.PostLoadInit` => `ThingStateManager.RecalculateCaches`
+* `Input.OnGUI` -> `State.Idle + EventType.MouseDown` => `State.Pressed` -> `_startDragCell != _currentDragCell` => `State.Dragging` -> `EventType.MouseUp | MouseButton 1 | KeyBindingDefOf.Cancel` => `State.Released` => `State.Idle` + `Input.Reset`
+* `Input` -> `IsClick | IsMouseDown | IsDrag | IsDragStart | IsDragEnd | IsDragChanged | IsDragging | StartDragCell | CurrentDragCell | CurrentDragRect`
+* `Input` -> `MicrotoolsDefOf.Microtools_ModifierKey.IsDown` + `KeyBindingDefOf.ModifierIncrement_10x.IsDown` + `KeyBindingDefOf.ModifierIncrement_100x.IsDown`
+* `Log.Info | Log.Debug | Log.Warning | Log.Error` -> `Log.Emit` -> `Log.Enabled` => `Log.UnityWrite` -> `UnityEngine.Debug.Log`
+* `Log.Emit` -> `Time.frameCount` + `Log.GameTick` + `Log.Origin(StackFrame(3))` + `Log.FormatVars` -> `Log.Format(IFormattable, CultureInfo.InvariantCulture)`
+* `MicrotoolsMapComponentCache.GetMicrotoolsInternal` -> `ConditionalWeakTable<Map, MicrotoolsMapComponent>` + `Map.GetComponent<MicrotoolsMapComponent>`
+* `Thing.GetMicrotoolsMapComponent` -> `Thing.MapHeld ?? Thing.Map`
+* `Throttler.ShouldExecute` -> `Time.realtimeSinceStartup >= _lastExecutionTime + _intervalInSeconds`
+* `Throttler.ResetExecutionTime | ForceNextExecutionAndResetInterval` -> `_lastExecutionTime`
+* `ThrottledValue<T>.GetValue` -> `!_isPrimed || Throttler.ShouldExecute()` => `_valueFactory()`
+* `ThrottledValue<T>.ForceRefresh | Invalidate` -> `Throttler.ForceNextExecutionAndResetInterval | _isPrimed = false`
+* `DragSound.Start | Update | End` -> `SoundDef.TrySpawnSustainer` + `Sustainer.Maintain | End` + `SoundDef.PlayOneShot`
+* `Utils.GetSelectedHaulableThings` -> `Find.Selector.SelectedObjectsListForReading` + `ThingDef.EverHaulable`
+* `Utils.GetInteractableThingUnderMouse` -> `GenUI.ThingsUnderMouse` -> `Pawn_CarryTracker.CarriedThing` | `Pawn`
+* `MicrotoolsDefOf` -> `Microtools_ModifierKey` + `Microtools_DirectHaul_WorkGiver` + `Microtools_DirectHaul`
+* `IMicrotoolsFeature` : `IExposable` -> `IsActive | Update | ConstantUpdate | ConstantClear | CanActivate | Activate | Deactivate`
+]]>
+  </codemap>
+</m-core>

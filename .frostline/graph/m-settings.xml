@@ -1,0 +1,27 @@
+<!-- parents: @.frostline/graph/p-microtools.xml -->
+<m-settings>
+  <purpose>Persisted mod settings: the ModSettings root owned by MicrotoolsMod and the nested per-feature settings objects for Storage Lens and Direct Haul, each with explicit defaults, Scribe layout and reset behaviour.</purpose>
+  <statements>
+    <settings-root>MicrotoolsSettings is the ModSettings root exposed as MicrotoolsMod.Settings. It owns enableDirectHaul and enableTabLens and two nested IExposable objects saved with Scribe_Deep under "tabLensSettings" (StorageLensSettings) and "directHaulSettings" (DirectHaulSettings).</settings-root>
+    <defaults>Each scribed setting is written with its named default constant as the Scribe fallback, and ResetToDefaults restores the same constants recursively; DirectHaulSettings.enableStorageGizmos is the exception: it has no default constant, is neither scribed nor reset, and stays true.</defaults>
+    <lens-focus-dependency>StorageLensSettings.FocusItemInTabOnHover can only be true while FocusItemInTabOnClick is true: turning click focus off clears hover focus, hover focus cannot be set otherwise, and the dependency is re-applied in PostLoadInit after loading.</lens-focus-dependency>
+    <nested-load-fallback>During LoadingVars a null nested settings object is replaced with a fresh default instance and reported through Log.Warning with a prose message.</nested-load-fallback>
+    <unread-settings>enableTabLens (MicrotoolsSettings), invertStandardAndStorageKeys and enableStorageGizmos (DirectHaulSettings) are stored and, except enableStorageGizmos, drawn in the settings window, but no feature code reads them.</unread-settings>
+  </statements>
+  <codemap>
+<![CDATA[
+* `MicrotoolsSettings` : `ModSettings` -> `StorageLensSettings` + `DirectHaulSettings`
+* `MicrotoolsSettings` -> `enableDirectHaul | enableTabLens`
+* `MicrotoolsSettings.ExposeData` -> `Scribe_Values.Look` + `Scribe_Deep.Look("tabLensSettings")` + `Scribe_Deep.Look("directHaulSettings")`
+* `Scribe.mode == LoadSaveMode.LoadingVars && storageLensSettings == null` => `Log.Warning` + `new StorageLensSettings()`
+* `Scribe.mode == LoadSaveMode.LoadingVars && directHaulSettings == null` => `Log.Warning` + `new DirectHaulSettings()`
+* `MicrotoolsSettings.ResetToDefaults` -> `StorageLensSettings.ResetToDefaults` + `DirectHaulSettings.ResetToDefaults`
+* `DirectHaulSettings` : `IExposable` -> `enablePlacementGhosts | enableStatusOverlays | enableRadiusIndicator | enableStorageCreationPreview | enableStorageHighlightOnHover | invertStandardAndStorageKeys | enableStorageGizmos`
+* `DirectHaulSettings.ExposeData` -> `Scribe_Values.Look(..., Default)`
+* `StorageLensSettings` : `IExposable` -> `enableStorageLens | enableStorageLensOverlays | restoreUIStateOnDeactivate | openStorageTabAutomatically | FocusItemInTabOnClick | FocusItemInTabOnHover`
+* `StorageLensSettings.FocusItemInTabOnClick == false` => `FocusItemInTabOnHover = false`
+* `StorageLensSettings.FocusItemInTabOnHover = value && FocusItemInTabOnClick`
+* `Scribe.mode == LoadSaveMode.PostLoadInit` => `FocusItemInTabOnClick = _focusItemInTabOnClick` + `FocusItemInTabOnHover = _focusItemInTabOnHover`
+]]>
+  </codemap>
+</m-settings>

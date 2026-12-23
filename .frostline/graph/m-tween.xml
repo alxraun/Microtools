@@ -1,0 +1,28 @@
+<!-- parents: @.frostline/graph/s-graphics.xml -->
+<m-tween>
+  <purpose>Minimal property tweening: a generic Tween&lt;TValue&gt; driven by GraphicsManager with a delegate-based easing catalog, used for fade and size animations of graphic objects.</purpose>
+  <statements>
+    <interpolation-types>Tween&lt;TValue&gt; interpolates only float (Mathf.LerpUnclamped) and Color (Color.LerpUnclamped); Update with any other TValue throws NotImplementedException.</interpolation-types>
+    <start-value-lazy>The start value is read from the getter on the first Update, not at construction, so a tween created before its target is visible still animates from the then-current value; a duration of zero or less is clamped to 0.001 seconds.</start-value-lazy>
+    <completion-vs-kill>Complete writes the end value directly and raises OnComplete; Kill only marks the tween finished and never raises OnComplete; once finished or killed, Update and Complete are no-ops. OnComplete fires exactly once per tween.</completion-vs-kill>
+    <progress-clamp>Update clamps elapsed progress to [0, 1] before easing but applies the eased value unclamped, so overshooting equations animate past the end value before settling.</progress-clamp>
+    <easing-catalog>EasingFunction maps progress to eased progress; Equations provides Linear (the default) and In, Out and InOut variants of Quad, Sine, Back, Circ, Expo, Elastic, Quart and Quint as stateless EasingFunction instances.</easing-catalog>
+  </statements>
+  <codemap>
+<![CDATA[
+* `Tween<TValue>` : `ITween` -> `Func<TValue>` + `Action<TValue>` + `EasingFunction` + `Action OnComplete`
+* `ITween` : `IIdentifiable<Guid>` -> `PropertyId | IsFinished | OnComplete | Update | Complete | Kill`
+* `EasingFunction` : `delegate float(float progress)`
+* `Tween<TValue>.Update(deltaTime)` -> `_getter()` => `_startValue` -> `_elapsedTime += deltaTime` -> `Mathf.Clamp01(_elapsedTime / _duration)` -> `EasingFunction` -> `Interpolate` -> `_setter`
+* `_elapsedTime >= _duration` => `CompleteInternal` -> `OnComplete`
+* `Tween<TValue>.Complete` -> `_setter(_endValue)` -> `CompleteInternal`
+* `Tween<TValue>.Kill` => `_killed = true` + `IsFinished = true`
+* `typeof(TValue) == typeof(float)` => `Mathf.LerpUnclamped`
+* `typeof(TValue) == typeof(Color)` => `Color.LerpUnclamped`
+* `typeof(TValue) != typeof(float) && typeof(TValue) != typeof(Color)` => `NotImplementedException`
+* `duration <= 0f` => `_duration = 0.001f`
+* `easing == null` => `Equations.Linear`
+* `Equations` -> `Linear | QuadEaseIn | QuadEaseOut | QuadEaseInOut | CubicEaseIn | CubicEaseOut | CubicEaseInOut | SineEaseIn | SineEaseOut | SineEaseInOut | BackEaseIn | BackEaseOut | BackEaseInOut | CircEaseIn | CircEaseOut | CircEaseInOut | ExpoEaseIn | ExpoEaseOut | ExpoEaseInOut | ElasticEaseIn | ElasticEaseOut | ElasticEaseInOut | QuartEaseIn | QuartEaseOut | QuartEaseInOut | QuintEaseIn | QuintEaseOut | QuintEaseInOut`
+]]>
+  </codemap>
+</m-tween>

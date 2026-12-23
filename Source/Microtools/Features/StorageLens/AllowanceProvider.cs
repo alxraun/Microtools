@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-storage-lens-core.xml
 namespace Microtools.Features.StorageLens
 {
     public class AllowanceProvider(State state)

@@ -1,0 +1,26 @@
+<!-- parents: @.frostline/graph/s-direct-haul.xml -->
+<m-direct-haul-hooks>
+  <purpose>Integration with vanilla through Harmony patches and gizmo commands: keep tracked things referenced and unmerged, stop vanilla hauling from relocating them, drop tracking when a thing is destroyed or handled outside a DirectHaul job, and give the player per-thing and bulk cancel commands.</purpose>
+  <statements>
+    <patched-methods>The patches are postfixes on CompressibilityDecider.DetermineReferences, Pawn_ApparelTracker.Notify_ApparelAdded, Pawn_CarryTracker.TryStartCarry, Pawn_EquipmentTracker.Notify_EquipmentAdded, Thing.Destroy and Thing.GetGizmos, and prefixes on StoreUtility.TryFindBestBetterStoreCellFor and Thing.TryAbsorbStack.</patched-methods>
+    <compressibility-references>CompressibilityDecider.DetermineReferences gets every non-destroyed tracked thing of its map added to referencedThings so tracked things are never treated as unreferenced.</compressibility-references>
+    <block-better-store-cell>StoreUtility.TryFindBestBetterStoreCellFor is skipped (returns false) for any Pending or Held thing, so vanilla hauling never moves it to a "better" store cell; untracked things are unaffected.</block-better-store-cell>
+    <block-absorb-held-only>Thing.TryAbsorbStack is skipped (returns false) only when the absorbing thing is Held and the other stack is not carried by a pawn; a Pending absorber is not blocked.</block-absorb-held-only>
+    <cancel-on-external-handling>When a pawn whose current job is not Microtools_DirectHaul starts carrying a thing or is notified of added apparel or equipment, that thing is removed from tracking on the thing's MapHeld (or the pawn's map).</cancel-on-external-handling>
+    <cancel-on-destroy>Thing.Destroy removes the destroyed thing from tracking on the map captured before the original method runs, when it was tracked.</cancel-on-destroy>
+    <gizmos>Thing.GetGizmos yields Command_CancelHeldStatus for a Held thing and Command_CancelPendingStatus for a Pending thing; only spawned, non-destroyed things get a command.</gizmos>
+    <cancel-commands>Both cancel commands are Command_Action bound to Designator_Cancel: a normal click removes that thing's status and plays Designate_Cancel; a right-click opens a float menu with "cancel all in view" and "cancel all on map" for the same status, scoped to Find.CurrentMap. The held command is ordered before the pending one (Order -100 vs -99).</cancel-commands>
+  </statements>
+  <codemap>
+<![CDATA[
+* `Harmony.PatchCategory(MicrotoolsMod.Assembly, "Microtools")` -> `[HarmonyPatchCategory("Microtools")]`
+* `Patch_Thing_GetGizmos.Postfix` -> `Map.GetMicrotoolsMapComponent().DirectHaul.ThingStateManager.GetStatus` == `DirectHaulStatus.Held` => `Command_CancelHeldStatus` | == `DirectHaulStatus.Pending` => `Command_CancelPendingStatus`
+* `Command_CancelHeldStatus | Command_CancelPendingStatus` : `Command_Action` -> `ThingStateManager.Remove(thing)` + `SoundDefOf.Designate_Cancel` | `Event.button == 1` => `FloatMenu` -> `RemoveAllInView | RemoveAllOnMap` -> `ThingStateManager.Remove(List<Thing>)`
+* `Patch_Thing_Destroy.Postfix` -> `Map.GetMicrotoolsMapComponent().DirectHaul.ThingStateManager.GetStatus != DirectHaulStatus.None` => `ThingStateManager.Remove`
+* `Patch_StoreUtility_TryFindBestBetterStoreCellFor.Prefix` -> `DirectHaulStatus.Pending | Held` => `__result = false`
+* `Patch_Thing_TryAbsorbStack.Prefix` -> `GetStatus(__instance) == DirectHaulStatus.Held && !(other.ParentHolder is Pawn_CarryTracker)` => `__result = false`
+* `Patch_Pawn_CarryTracker_TryStartCarry.Postfix | Patch_Pawn_ApparelTracker_Notify_ApparelAdded.Postfix | Patch_Pawn_EquipmentTracker_Notify_EquipmentAdded.Postfix` -> `Pawn.CurJob.def != MicrotoolsDefOf.Microtools_DirectHaul` => `ThingStateManager.Remove(carriedThing | apparel | eq)`
+* `Patch_CompressibilityDecider_DetermineReferences.Postfix` -> `ThingStateManager.AllTrackedThings` -> `CompressibilityDecider.referencedThings.Add`
+]]>
+  </codemap>
+</m-direct-haul-hooks>

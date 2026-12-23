@@ -1,0 +1,21 @@
+<p-microtools>
+  <purpose>Microtools is a RimWorld 1.7 quality-of-life mod that simplifies routine colony actions through a context-aware modifier key. It is delivered as a Workshop mod packaged from the Mods/Microtools folder, with GitHub Releases produced by Scripts/release.py and behaviour verified by the Pickle suite driven from Scripts/test.py.</purpose>
+  <statements>
+    <harmony-category>Every Harmony patch in the product assembly carries the attribute [HarmonyPatchCategory("Microtools")] and is applied by the single harmony.PatchCategory call in MicrotoolsMod; no other code applies or declares patches.</harmony-category>
+    <modifier-key>Feature activation is driven by the KeyBindingDef Microtools_ModifierKey defined in the mod's own XML; the vanilla ModifierIncrement_10x and ModifierIncrement_100x bindings are reused as mode and scope selectors and are not redefined by the mod.</modifier-key>
+    <feature-seams>Feature folders are designed not to know about each other; a feature may read another feature's state only through the map component, and such exceptions are rare and deliberate.</feature-seams>
+  </statements>
+  <codemap>
+<![CDATA[
+* `Source/Microtools/Microtools.csproj` -> `Mods/Microtools/1.7/Assemblies/Microtools.dll`
+* `Mods/Microtools` -> `Scripts/release.py` -> `artifacts/v<version>/Microtools-<version>.zip` + `checksums.txt`
+* `MicrotoolsMod..ctor` -> `Mod.GetSettings<MicrotoolsSettings>` + `Harmony.PatchCategory(MicrotoolsMod.Assembly, "Microtools")` -> `[HarmonyPatchCategory("Microtools")]`
+* `MicrotoolsMod` -> `MicrotoolsMapComponent` -> `GraphicsManager` + `Input` + `StorageLens` + `DirectHaulStorageMode` + `DirectHaul`
+* `MicrotoolsMapComponent.MapComponentUpdate` -> `IMicrotoolsFeature.ConstantUpdate` -> `IMicrotoolsFeature.Update` -> `IGraphicsManager.UpdateTweens` -> `IGraphicsManager.UpdateGraphicObjects` -> `IGraphicsManager.RenderGraphicObjects`
+* `MicrotoolsMapComponent.ExposeData` -> `DirectHaul.ExposeData` -> `PersistentData`
+* `Log.Info | Log.Debug | Log.Warning | Log.Error` -> `Log.Emit` -> `UnityEngine.Debug.Log`
+* `Scripts/test.py` -> `rwh run --with rimworks.pickle` => `exit == 0 | 1 | 2`
+* `Scripts/release.py` -> `Scripts/test.py` => `exit == 0` => `publish`
+]]>
+  </codemap>
+</p-microtools>

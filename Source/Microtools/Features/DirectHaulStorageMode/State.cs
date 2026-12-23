@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-storage-mode-core.xml
 using System.Collections.Generic;
 using Verse;
 

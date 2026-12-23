@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-settings.xml
 using Verse;
 
 namespace Microtools.Settings

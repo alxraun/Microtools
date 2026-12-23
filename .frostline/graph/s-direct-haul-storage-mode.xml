@@ -1,0 +1,26 @@
+<!-- parents: @.frostline/graph/p-microtools.xml -->
+<s-direct-haul-storage-mode>
+  <purpose>Storage mode of Direct Haul, a feature separate from DirectHaul: with the 10x modifier held together with the Microtools modifier key, click a storage to toggle whether it accepts the selected things, or drag to create or expand a stockpile, with a rectangle preview while dragging and a coloured outline on the storage under the mouse.</purpose>
+  <statements>
+    <activation>DirectHaulStorageMode activates when enableDirectHaul is on, ModifierIncrement_10x is held, the map is unchanged while active and at least one haulable thing is selected; DirectHaul refuses to activate under the same condition, so the 10x modifier selects exactly one of the two (m-core.feature-selection).</activation>
+    <selection-source>The feature reads its input from State.SelectedThings, refreshed every frame in CanActivate from Utils.GetSelectedHaulableThings; it deactivates as soon as nothing haulable is selected.</selection-source>
+    <map-scoped-activation>The feature records Find.CurrentMap as State.CurrentMap on Activate and reports CanActivate false while active on a different map, which makes the host deactivate it.</map-scoped-activation>
+    <settings-gates>The feature is gated by MicrotoolsMod.Settings.enableDirectHaul; its two visuals read enableStorageCreationPreview and enableStorageHighlightOnHover of directHaulSettings.</settings-gates>
+    <drag-audio>The feature plays DragSound while the shared Input reports a drag (Designate_DragAreaAdd sustainer, Designate_DragZone_Changed on change).</drag-audio>
+    <no-persistence>Nothing of the feature survives a save: ExposeData is empty and all state is rebuilt from the selection on the next activation.</no-persistence>
+  </statements>
+  <codemap>
+<![CDATA[
+* `DirectHaulStorageMode` : `IMicrotoolsFeature` + `IExposable`
+* `MicrotoolsMapComponent..ctor` -> `new DirectHaulStorageMode(IGraphicsManager, Input)`
+* `MicrotoolsMod.Settings.enableDirectHaul && Input.IsModifierIncrement10xKeyDown && State.SelectedThings.Any()` => `DirectHaulStorageMode.CanActivate == true` => `DirectHaul.CanActivate == false`
+* `DirectHaulStorageMode.Update` -> `GraphicsController_StockpileRect.Update` + `GraphicsController_StorageHighlight.Update` -> `DragSound` -> `Input.IsClick` => `InputHandler.HandleClick` | `Input.IsDrag` => `InputHandler.HandleDrag`
+* `InputHandler` -> `ActionDispatcher.FindStorageAt | FindStockpileAt | ToggleThingDefsAllowance | ExpandStockpile | CreateStockpileAt`
+* `GraphicsController_StockpileRect` -> `ActionDispatcher.FindStockpileAt` -> `GraphicObject_StockpileRect`
+* `GraphicsController_StorageHighlight` -> `ActionDispatcher.FindStorageAt` -> `GraphicObject_BuildingHighlight | GraphicObject_StockpileHighlight`
+* `ActionDispatcher.CreateStockpileAt | ExpandStockpile` -> `Zone_Stockpile.AddCell` -> `SlotGroup.RemoveHaulDesignationOnStoredThings`
+* `DirectHaulStorageMode.Deactivate` -> `DragSound.End` + `State.Clear` + `GraphicsController_StockpileRect.Clear` + `GraphicsController_StorageHighlight.Clear`
+* `DirectHaulStorageMode.ExposeData` == empty
+]]>
+  </codemap>
+</s-direct-haul-storage-mode>

@@ -1,3 +1,4 @@
+# parents: @.frostline/graph/p-microtools.xml
 """Run the Pickle suite through rwh and report a verdict.
 
 Usage:

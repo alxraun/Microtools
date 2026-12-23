@@ -1,0 +1,34 @@
+<!-- parents: @.frostline/graph/s-storage-lens.xml -->
+<m-storage-lens-interaction>
+  <purpose>Player interaction of StorageLens: InputHandler maps clicks and hover on visible storable things to actions, ActionDispatcher applies them to the storage filter, the Storage tab search and the inspect pane, and UIManager captures the UI state through reflection so it can be restored.</purpose>
+  <statements>
+    <hit-target>Both click and hover resolve the thing under the mouse with Utils.GetInteractableThingUnderMouse restricted to State.StorableForSelectedStorageInView, so a pawn counts only through the carried thing or when itself storable.</hit-target>
+    <scope-modifiers>The scope of an action follows the vanilla increment modifiers: none selects the item, 10x the thing category, 100x the parent category, both together mean clear the search and toggle all.</scope-modifiers>
+    <click-semantics>A mouse down on a storable thing optionally opens the Storage tab (openStorageTabAutomatically), optionally sets the tab search text (FocusItemInTabOnClick) and always toggles allowance with the current scope.</click-semantics>
+    <hover-semantics>With FocusItemInTabOnHover, hovering a storable thing sets the search text (and opens the tab when configured) each time the hovered thing or the scope changes; leaving all storable things clears the search and restores the snapshot scroll position.</hover-semantics>
+    <toggle-scopes>ToggleAllowance flips the filter for the clicked thing's def (Item), its FirstThingCategory (Category) or that category's parent (ParentCategory, falling back to the first category when the parent is missing or Root; a missing first category falls back to the def). The new state is the opposite of the clicked thing's def allowance; each toggle ends with Notify_SettingsChanged and the checkbox sound. It is a no-op without a selected storage filter or thing.</toggle-scopes>
+    <toggle-all>Scope All sets the filter to allow everything the parent filter allows when the def was disallowed, or to allow nothing when it was allowed.</toggle-all>
+    <search-text>The tab search text is the def label (Item), the first category label (Category) or the parent category label (ParentCategory), each falling back to the next lower level when missing, or "" for Clear; it is written to the quick-search filter's Text property and is a no-op without the reflection handles.</search-text>
+    <open-storage-tab>OpenStorageTab first makes the storage the single selection when it is a Thing and not already selected, then opens ITab_Storage; SetOpenTab opens a tab only when it is among the inspector's current tabs and closes the open tab when the target is null, absent from the tabs or nothing is selected.</open-storage-tab>
+    <restore-rules>SetSelection ignores its argument when it is already the single selection, clears the selection for null or for a destroyed or unspawned Thing and selects otherwise; SetStorageTabScrollPosition writes the thing filter state's scrollPosition field by reflection.</restore-rules>
+    <ui-snapshot>CaptureUIState snapshots the single selected object and the inspect pane's open tab type, then resolves ITab_Storage.thingFilterState, its quickSearch, the widget's filter and the filter's Text property by name to also snapshot the search text and scroll position; it returns false, keeping what it found, when the selector, the inspect pane or any of those members is missing.</ui-snapshot>
+  </statements>
+  <codemap>
+<![CDATA[
+* `InputHandler..ctor(State, ActionDispatcher, Input)` -> `ProcessInputEvents` -> `FocusItemInTabOnHover` => `ProcessHoverEvent` | `Input.IsMouseDown` => `ProcessClickEvent`
+* `ProcessHoverEvent | ProcessClickEvent` -> `Utils.GetInteractableThingUnderMouse(State.CurrentMap, State.StorableForSelectedStorageInView.Contains)`
+* `GetInteractionTypesFromModifiers` -> `IsModifierIncrement100xKeyDown && IsModifierIncrement10xKeyDown` => `(SearchTargetType.Clear, AllowanceToggleType.All)` | `IsModifierIncrement100xKeyDown` => `(ParentCategory, ParentCategory)` | `IsModifierIncrement10xKeyDown` => `(Category, Category)` | `(Item, Item)`
+* `ProcessClickEvent` -> `openStorageTabAutomatically` => `ActionDispatcher.OpenStorageTab` -> `FocusItemInTabOnClick` => `SetSearchTextFromThing` -> `ActionDispatcher.ToggleAllowance`
+* `ProcessHoverEvent` -> `currentHoveredThing == null && _hoveredThing != null` => `ClearSearchText` + `SetStorageTabScrollPosition(State.UISnapshot_StorageTabScrollPosition)` | `currentHoveredThing != _hoveredThing || focusType != _lastHoverFocusType` => `OpenStorageTab` + `SetSearchTextFromThing`
+* `ActionDispatcher.ToggleAllowance` -> `ToggleItem | ToggleCategory | ToggleParentCategory | ToggleAll` -> `ThingFilter.SetAllow | SetAllowAll | SetDisallowAll` -> `IStoreSettingsParent.Notify_SettingsChanged` + `SoundDefOf.Checkbox_TurnedOn | SoundDefOf.Checkbox_TurnedOff`
+* `ToggleCategory` -> `ThingDef.FirstThingCategory == null` => `ToggleItem`
+* `ToggleParentCategory` -> `FirstThingCategory.parent == null | ThingCategoryDefOf.Root` => `FirstThingCategory`
+* `GetSearchTextForThing` -> `ThingDef.LabelCap | ThingCategoryDef.LabelCap` -> `SetSearchText` -> `State.QuickSearchTextProperty.SetValue(State.QuickSearchFilter, text)`
+* `OpenStorageTab` -> `Selector.ClearSelection` + `Selector.Select(storageThing)` -> `SetOpenTab(typeof(ITab_Storage))` -> `InspectPaneUtility.OpenTab` | `MainTabWindow_Inspect.CloseOpenTab`
+* `SetOpenTab(null) | SingleSelectedObject == null | tab not in CurTabs` => `MainTabWindow_Inspect.CloseOpenTab`
+* `SetSelection` -> `Thing.Destroyed || !Thing.Spawned` => `Selector.ClearSelection` | `Selector.Select(target)`
+* `SetStorageTabScrollPosition` -> `ThingFilterState.scrollPosition` (reflection) -> `FieldInfo.SetValue`
+* `UIManager.CaptureUIState` -> `Find.Selector` + `(MainTabWindow_Inspect)MainButtonDefOf.Inspect.TabWindow` -> `UISnapshot_SelectedObject` + `UISnapshot_OpenTabType` -> `TryGetStorageTabQuickSearchMembers` -> `ITab_Storage.thingFilterState` -> `quickSearch` -> `filter` -> `Text` -> `UISnapshot_StorageTabSearchText` + `UISnapshot_StorageTabScrollPosition`
+]]>
+  </codemap>
+</m-storage-lens-interaction>

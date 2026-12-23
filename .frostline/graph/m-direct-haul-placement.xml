@@ -1,0 +1,34 @@
+<!-- parents: @.frostline/graph/s-direct-haul.xml -->
+<m-direct-haul-placement>
+  <purpose>Ghost placement computation for DirectHaul: PlacementManager decides when to recompute and with which focus, PlacementService finds free standable cells around a focus cell or along a drag line through a bounded breadth-first search, and PlacementRequest is the immutable input of one calculation.</purpose>
+  <statements>
+    <preview-only-untracked>Ghosts are computed only for selected things that are not tracked (ThingStateManager.UntrackedSelectedThings); when every selected thing is already tracked, GhostPlacements is cleared.</preview-only-untracked>
+    <recalc-triggers>PlacementManager recalculates only when both focus cells or the sorted selection id hash changed since the last calculation or after Reset; otherwise the previous GhostPlacements are kept.</recalc-triggers>
+    <release-frame-keeps-ghosts>On the frame Input reports IsDrag (the release of a drag) PlacementManager.Update returns early, so the ghosts previewed during the drag remain in State.GhostPlacements for the commit in the same frame.</release-frame-keeps-ghosts>
+    <focus>The focus is a single cell (Verse.UI.MouseCell) when not dragging, or the segment from Input.StartDragCell to Input.CurrentDragCell while dragging; Focus1 == Focus2 selects single-cell mode.</focus>
+    <reserved-cells>ThingStateManager.PendingTargetCells are passed to PlacementService as reserved cells and are never proposed for another thing.</reserved-cells>
+    <bfs-search>PlacementService runs a multi-source breadth-first search from seed cells: the single focus cell, or between 2 and 2048 evenly spaced cells of the Bresenham line between the two foci (all line cells when there are fewer than desired). A seed that is not traversable is moved to the nearest traversable cell within radius 6 or dropped. The search expands layer by layer through standable, edifice-free, non-edge-zone cells for at most 100 layers and stops once enough placement cells are found.</bfs-search>
+    <cell-validity>A cell is valid for placement when it is in bounds, unfogged, has no fire, lies outside the no-zone-edge area, is not reserved, is standable, has no edifice, is reachable from the map edge when it lies on the edge, and has no HaulPlaceBlocker (blueprints and frames included). Validity is cached per calculation.</cell-validity>
+    <layer-ordering>Within one BFS layer, cells are ordered by distance to the focus cell (single-cell mode) or by quantized distance to the focus segment with deterministic tie-breaks (axis coordinate or projection parameter, then center bias, x, z). For straight horizontal or vertical lines the sorted layer is resampled evenly when more cells are available than needed; diagonal lines are ordered along the segment.</layer-ordering>
+    <thing-to-cell-mapping>Calculate returns an empty map when the map is null, the focus is invalid or out of bounds, or there is nothing to place; otherwise things are mapped to found cells by index in selection order, up to the number of cells found.</thing-to-cell-mapping>
+  </statements>
+  <codemap>
+<![CDATA[
+* `PlacementManager..ctor(PlacementService, ThingStateManager, State, Input)`
+* `PlacementManager.Update` -> `ThingStateManager.UntrackedSelectedThings` -> `FillSelectionBuffers` == false => `State.GhostPlacements.Clear` | `Input.IsDrag` => return | `GetCurrentFocus` + `ComputeSelectionHash` != last => `new PlacementRequest` -> `PlacementService.Calculate` -> `ApplyPlacements` -> `State.GhostPlacements`
+* `PlacementManager.Reset` -> `_lastFocus1 | _lastFocus2 | _lastSelectionHash`
+* `GetCurrentFocus` -> `Input.IsDragging` => `(Input.StartDragCell, Input.CurrentDragCell)` | `(Verse.UI.MouseCell, Verse.UI.MouseCell)`
+* `PlacementRequest` -> `ThingsToPlace | Map | Focus1 | Focus2 | ReservedCells == ThingStateManager.PendingTargetCells`
+* `PlacementService.Calculate` -> `IsCalculateInputValid` == false => empty | `PreparePerCallCaches` -> `CalculatePlacementCells` -> `MapThingsToPlacementCells`
+* `CalculatePlacementCells` -> `BuildSeedCells` -> `InitializeBfsSeeds` -> `ProcessBfsLayer` => `placementCells.Count < required && depth < BfsMaxSearchDepth`
+* `BuildSeedCells` -> `Focus1 == Focus2` => `AddSeedIfUnique` | `GenSight.BresenhamCellsBetween(Focus1, Focus2)` -> `BuildLineSeeds` => `seedCount` in `[2, MultiSourceMaxSeedCount]`
+* `InitializeBfsSeeds` -> `IsValidBfsTraversalCell` == false => `FindNearestTraversalCell(GenRadial, SeedAdjustMaxRadius)` -> `_bfsQueue.Enqueue`
+* `ProcessBfsLayer` -> `IsCellValidForPlacement` -> `SortLayerCellsByHeuristic` -> `AddLayerCellsToResult` -> `TryEnqueueWalkableNeighbor`
+* `IsCellValidForPlacement` -> `IsBaseCellValid` + `takenCells.Contains == false`
+* `CheckCellValidity` -> `InBounds && !Fogged && !ContainsStaticFire && !InNoZoneEdgeArea && !IsReserved && Standable && edificeGrid == null && !IsUnreachableEdgeCell && GenPlace.HaulPlaceBlockerIn == null`
+* `IsValidBfsTraversalCell` -> `!InNoZoneEdgeArea && Standable && edificeGrid == null`
+* `SortLayerCellsByHeuristic` -> `Focus1 == Focus2` => `SortLayerCellsByDistanceCached` | `SortLayerCellsByDistanceToSegment` -> `ResampleSortedLayerForStraightLine | CopySortedBufferToResultOrderedByProjection | CopySortedBufferToResult`
+* `MapThingsToPlacementCells` -> `things[i] => cells[i]`
+]]>
+  </codemap>
+</m-direct-haul-placement>

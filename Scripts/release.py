@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# parents: @.frostline/graph/m-release.xml
 """Build, verify and publish a Microtools release on GitHub Releases.
 
     python Scripts/release.py <version> [--dry-run] [--repo OWNER/NAME]

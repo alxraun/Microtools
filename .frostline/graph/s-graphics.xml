@@ -1,0 +1,27 @@
+<!-- parents: @.frostline/graph/p-microtools.xml -->
+<s-graphics>
+  <purpose>Map-overlay rendering services shared by all features: a per-map registry of animated graphic objects drawn on top of the map, custom shader loading, thin field-edge drawing, tweening of object properties, and replication of a Thing's render data (mesh, matrix, material) so things can be redrawn as silhouettes.</purpose>
+  <statements>
+    <draw-mesh-not-patched>Mod visuals are drawn with UnityEngine.Graphics.DrawMesh from the map component's update; the mod patches no vanilla drawing or DynamicDrawPhase code, so it never changes how vanilla renders a Thing.</draw-mesh-not-patched>
+    <manager-per-map>Features never construct a graphics manager: each map's MicrotoolsMapComponent creates one GraphicsManager (m-core.frame-order) and hands the same IGraphicsManager to every feature, so all graphic objects and tweens of a map share one registry.</manager-per-map>
+    <property-tween-convention>Controllers animate graphic objects only through the single-property IHas* interfaces (Alpha, Color, Radius, Padding) using ApplyTween with a propertyId equal to the interface property name (nameof(IHasAlpha.Alpha) and so on), so a new value for a property always replaces the running tween for that property.</property-tween-convention>
+    <read-only-towards-game>The graphics subsystems never mutate Thing, Map or game state; they read game objects and own only their own materials, meshes and cached render data.</read-only-towards-game>
+    <shader-bundles>Shaders are not compiled into the assembly: ShaderManager loads them from the mod's own AssetBundles at startup, and overlays that fail to obtain their shader remove themselves instead of drawing.</shader-bundles>
+  </statements>
+  <codemap>
+<![CDATA[
+* `MicrotoolsMapComponent` -> `GraphicsManager` : `IGraphicsManager`
+* `IGraphicsManager` -> `RegisterGraphicObject | UnregisterGraphicObject | TryGetGraphicObject | GetAllGraphicObjects | ApplyTween | KillTween | CompleteTween | KillAllTweensForTarget | UpdateTweens | UpdateGraphicObjects | RenderGraphicObjects | Clear`
+* `IGraphicsManager` -> `Dictionary<object, IGraphicObject>` + `Dictionary<Guid, ITween>`
+* `IGraphicObject` : `IIdentifiable<object>` + `IDisposable` -> `GraphicObjectState` + `OnRegistered | Update | Render`
+* `IGraphicObject` + `IHasAlpha | IHasColor | IHasPadding | IHasPosition | IHasPositionOffset | IHasRadius | IHasSaturation | IHasShader | IHasTarget<T>` -> `IGraphicsManager.ApplyTween(propertyId == nameof(IHas*))`
+* `IGraphicsManager.UpdateTweens` -> `ITween.Update(Time.deltaTime)` -> `Tween<TValue>` -> `Equations`
+* `Thing` -> `ThingRenderDataReplicator.GetRenderData` -> `ThingRenderData(Mesh, Matrix4x4, Material)` -> `UnityEngine.Graphics.DrawMesh`
+* `Thing` -> `CachingThingRenderDataProvider.GetRenderData` -> `ThingRenderDataReplicator.GetRenderData`
+* `ThingRenderDataReplicator.GetRenderData` -> `RenderStrategyFactory.GetStrategy` -> `IRenderDataReplicatorStrategy` -> `DecoratorRegistry.GetApplicableDecorators` -> `IRenderDataReplicatorDecorator.Decorate`
+* `ShaderManager` -> `LoadedModManager.GetMod<MicrotoolsMod>.Content.assetBundles` -> `HSVColorizeCutoutShader | SobelEdgeDetectShader`
+* `IGraphicsController` -> `Update | Clear`
+* `DrawUtils.DrawThinFieldEdges` -> `GenDraw.DrawLineBetween`
+]]>
+  </codemap>
+</s-graphics>

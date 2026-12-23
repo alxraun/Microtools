@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-storage-lens-interaction.xml
 using System.Linq;
 using System.Reflection;
 using RimWorld;

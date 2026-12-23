@@ -1,0 +1,25 @@
+<!-- parents: @.frostline/graph/p-microtools.xml -->
+<s-storage-lens>
+  <purpose>Storage Lens: while exactly one storage is selected it shows, as a coloured overlay on every visible storable thing, whether that storage accepts it, and lets the player toggle allowance and focus the Storage tab by clicking or hovering things, using the vanilla 10x and 100x modifiers to widen the scope.</purpose>
+  <statements>
+    <activation>StorageLens activates when storageLensSettings.enableStorageLens is on and the single selected object is an IStoreSettingsParent; while active it stays active only as long as the map and the single selection are unchanged, and turning the setting off deactivates it.</activation>
+    <ui-snapshot>On Activate the feature captures the player's UI state (selection, open inspect tab, Storage tab search text and scroll); on Deactivate it restores all four when restoreUIStateOnDeactivate is on, then clears overlays and state. Nothing is persisted with the save.</ui-snapshot>
+    <view-scope>The lens only considers things whose PositionHeld is inside the current camera view rect and not fogged; a carried thing is located at its carrier pawn's PositionHeld.</view-scope>
+    <setting-gates>enableStorageLensOverlays turns the overlays on or off; openStorageTabAutomatically, FocusItemInTabOnClick and FocusItemInTabOnHover gate the tab and search actions (m-settings.lens-focus-dependency keeps hover subordinate to click).</setting-gates>
+    <filter-only-writes>The lens modifies the game only through the selected storage's StorageSettings filter (SetAllow, SetAllowAll, SetDisallowAll) followed by Notify_SettingsChanged; it never moves, designates or spawns things.</filter-only-writes>
+  </statements>
+  <codemap>
+<![CDATA[
+* `StorageLens` : `IMicrotoolsFeature` + `IExposable`
+* `StorageLens..ctor(IGraphicsManager, Input)` -> `ThingsProvider(State)` + `AllowanceProvider(State)` + `ActionDispatcher(State)` + `InputHandler(State, ActionDispatcher, Input)` + `UIManager(State)` + `GraphicsController_ThingOverlay(IGraphicsManager, State)`
+* `storageLensSettings.enableStorageLens && Find.Selector.SingleSelectedObject is IStoreSettingsParent` => `StorageLens.CanActivate == true`
+* `StorageLens.Activate` -> `State.CurrentMap = Find.CurrentMap` + `State.SelectedStorage` -> `UIManager.CaptureUIState`
+* `StorageLens.Update` -> `ThingsProvider.Update` -> `AllowanceProvider.Update` -> `InputHandler.ProcessInputEvents` -> `Throttler.ShouldExecute` => `GraphicsController_ThingOverlay.Update`
+* `StorageLens.Deactivate` -> `restoreUIStateOnDeactivate` => `ActionDispatcher.SetSelection | SetOpenTab | SetSearchText | SetStorageTabScrollPosition` -> `GraphicsController_ThingOverlay.Clear` + `State.Clear`
+* `ThingsProvider.Update` -> `State.StorableForSelectedStorageInView` -> `AllowanceProvider.Update` -> `State.AllowanceStatesForSelectedStorage` -> `GraphicsController_ThingOverlay` + `InputHandler`
+* `InputHandler.ProcessInputEvents` -> `Utils.GetInteractableThingUnderMouse` -> `ActionDispatcher.ToggleAllowance | SetSearchTextFromThing | OpenStorageTab`
+* `ActionDispatcher` -> `MainTabWindow_Inspect` + `ITab_Storage` + `Selector` + `StorageSettings.filter` -> `IStoreSettingsParent.Notify_SettingsChanged`
+* `State` -> `CurrentMap | SelectedStorage | StorableForSelectedStorageInView | AllowanceStatesForSelectedStorage | Inspector | Selector | ThingFilterState | UISnapshot_*`
+]]>
+  </codemap>
+</s-storage-lens>

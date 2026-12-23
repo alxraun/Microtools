@@ -1,0 +1,30 @@
+<!-- parents: @.frostline/graph/p-microtools.xml -->
+<s-direct-haul>
+  <purpose>Direct Haul: with haulable things selected, holding the Microtools modifier key lets the player preview and commit exact target cells for the selected things, keeps pawns from hauling them elsewhere, and shows their status. The storage mode reached with the additional 10x modifier is the separate system s-direct-haul-storage-mode.</purpose>
+  <statements>
+    <mode-split>With at least one haulable thing selected and enableDirectHaul on, DirectHaul activates while Microtools_ModifierKey is held. It refuses to activate while ModifierIncrement_10x is down, which hands the slot to s-direct-haul-storage-mode because m-core.feature-selection picks the first feature whose CanActivate is true.</mode-split>
+    <selection-source>DirectHaul reads its input from State.SelectedThings, refreshed every frame in CanActivate from Utils.GetSelectedHaulableThings; the feature deactivates as soon as nothing haulable is selected.</selection-source>
+    <map-scoped-activation>DirectHaul records Find.CurrentMap as State.CurrentMap on Activate and reports CanActivate false while active on a different map, which makes the host deactivate it.</map-scoped-activation>
+    <settings-gates>DirectHaul is gated by MicrotoolsMod.Settings.enableDirectHaul; its visuals read enablePlacementGhosts, enableStatusOverlays and enableRadiusIndicator of directHaulSettings (m-settings.unread-settings lists the flags nothing reads).</settings-gates>
+    <drag-audio>DirectHaul plays DragSound while the shared Input reports a drag (Designate_DragAreaAdd sustainer, Designate_DragZone_Changed on change).</drag-audio>
+    <view-culling>Ghosts and status overlays are created only for cells inside Find.CameraDriver.CurrentViewRect and are removed when they leave it; the per-map radius indicator is not culled.</view-culling>
+  </statements>
+  <codemap>
+<![CDATA[
+* `DirectHaul` : `IMicrotoolsFeature` + `IExposable`
+* `DirectHaul..ctor(IGraphicsManager, Input)` -> `PersistentData` + `ThingStateManager(State)` + `PlacementService` + `ActionDispatcher(ThingStateManager, State)` + `PlacementManager(PlacementService, ThingStateManager, State, Input)` + `GraphicsController_Ghost` + `GraphicsController_RadiusIndicator` + `GraphicsController_StatusOverlay`
+* `DirectHaul.Update` -> `PlacementManager.Update` -> `PlacementService.Calculate` -> `State.GhostPlacements` -> `GraphicsController_Ghost.Update` + `GraphicsController_RadiusIndicator.Update` -> `Input.IsClick | Input.IsDrag` => `ActionDispatcher.PlaceItems` -> `ThingStateManager.SetPending`
+* `DirectHaul.ConstantUpdate` -> `GraphicsController_StatusOverlay.Update`
+* `DirectHaul.ExposeData` -> `PersistentData.ExposeData(State)` -> `Scribe.mode == LoadSaveMode.PostLoadInit` => `ThingStateManager.RecalculateCaches`
+* `ThingStateManager.AllPendingThings` -> `WorkGiver_DirectHaul.PotentialWorkThingsGlobal` -> `JobDriver_DirectHaul` -> `ThingStateManager.SetHeld | Remove | SetPending`
+* `ThingStateManager.PendingAdded | PendingTargetChanged | PendingRemoved | HeldAdded | HeldRemoved | CachesRecalculated` -> `GraphicsController_StatusOverlay.OnStateChanged`
+* `ThingStateManager.GetStatus` -> `Patch_Thing_GetGizmos` -> `Command_CancelHeldStatus | Command_CancelPendingStatus` -> `ThingStateManager.Remove`
+* `Patch_StoreUtility_TryFindBestBetterStoreCellFor.Prefix` -> `DirectHaulStatus.Pending | Held` => `__result = false`
+* `Patch_Thing_TryAbsorbStack.Prefix` -> `DirectHaulStatus.Held` => `__result = false`
+* `Patch_Thing_Destroy | Patch_Pawn_CarryTracker_TryStartCarry | Patch_Pawn_ApparelTracker_Notify_ApparelAdded | Patch_Pawn_EquipmentTracker_Notify_EquipmentAdded` -> `ThingStateManager.Remove`
+* `Input.IsModifierIncrement10xKeyDown` => `DirectHaul.CanActivate == false`
+* `State` -> `CurrentMap | SelectedThings | GhostPlacements | TrackedThings`
+* `DirectHaulStatus` == `None | Pending | Held`
+]]>
+  </codemap>
+</s-direct-haul>

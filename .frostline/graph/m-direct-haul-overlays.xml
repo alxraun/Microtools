@@ -1,0 +1,49 @@
+<!-- parents: @.frostline/graph/s-direct-haul.xml -->
+<m-direct-haul-overlays>
+  <purpose>DirectHaul visuals: placement ghosts (preview and pending) redrawn from the thing's replicated silhouette with an edge-detect shader, a single radius indicator around the mouse that shows where the current selection will land, and status overlays on tracked things. Each visual is a GraphicObject managed by a GraphicsController through IGraphicsManager.</purpose>
+  <statements>
+    <ghost-kinds>Ghosts exist in two kinds keyed by (thing, GhostType): Preview for the entries of State.GhostPlacements (white outline and fill) and Pending for pending targets (pending blue fill). Both use the same GraphicObject_Ghost.</ghost-kinds>
+    <ghost-rendering>A ghost redraws the target thing's replicated mesh and matrix (m-render-replicator) on a private material copy switched to the SobelEdgeDetect shader, driven through a MaterialPropertyBlock (_FillColor, _OutlineColor, _Cutoff, _EdgeSensitivity, _EffectAlpha); it is positioned at the target cell centre lifted by one Altitudes.AltInc. It re-replicates only when the thing's stuff, DrawPos or rotation changes and marks itself PendingRemoval when the thing is no longer spawned (or parent-spawned) or has no material.</ghost-rendering>
+    <ghost-culling>Each update keeps a ghost only for target cells inside the current camera view rect; when enablePlacementGhosts is off or State.CurrentMap is null all ghosts are cleared. New and revived ghosts fade in to alpha 1 and ghosts no longer desired fade out to alpha 0 (0.05 s each) before being unregistered.</ghost-culling>
+    <pending-ghost-one-per-cell>When several pending things share one target cell only the thing farthest from that cell gets a pending ghost.</pending-ghost-one-per-cell>
+    <radius-visibility>The radius indicator is a single GraphicObject_RadiusIndicator keyed by its own type. It is shown only when enableRadiusIndicator is on, the feature is not dragging, State.CurrentMap is set, some selected thing is untracked, the mouse cell is valid, in bounds, unfogged (checked through a 1-tick ThrottledValue), standable and outside the edge zone, and every untracked selected thing has a ghost placement.</radius-visibility>
+    <radius-radius>The indicator follows the mouse at MetaOverlays altitude; its radius is the distance from the mouse cell centre to the farthest preview cell plus 1.25 (at least 1.25), animated with an ExpoEaseOut tween of 0.35 s, and created at radius 0 and alpha 0.</radius-radius>
+    <radius-color>The outline is white normally and takes the pending blue when every selected thing is already tracked; it is drawn with GenDraw.DrawCircleOutline at alpha 0.3.</radius-color>
+    <radius-hide-revive>When the visibility conditions stop holding the indicator is only faded out (0.2 s) and kept registered as _isTemporarilyHidden; when they hold again the same object is revived with a fade-in. Clear (on deactivate) fades it out, shrinks it to 0 and unregisters it.</radius-hide-revive>
+    <status-overlay-model>The status overlay keeps one GraphicObject_StatusOverlay per tracked thing, keyed by (thing, type), with a Pending or Held texture in a full and a partial ("part") variant: dh_pending_overlay_full, dh_pending_overlay_part_0, dh_held_overlay_full, dh_held_overlay_part_0.</status-overlay-model>
+    <status-overlay-partial>An overlay is partial when a pending target cell is shared with other pending targets or with a held thing's cell, or when a held thing's cell is also a pending target cell; otherwise it is full.</status-overlay-partial>
+    <status-overlay-sync>Entries are rebuilt from ThingStateManager whenever any of its events fires or tracked things become visible in the view rect again; overlays for things no longer tracked fade out and are unregistered. The whole set is cleared when enableStatusOverlays is off, the map is null, nothing is tracked or no tracked thing is in view. The controller runs from ConstantUpdate, so overlays persist while the modifier key is released.</status-overlay-sync>
+    <status-overlay-position>A spawned thing's overlay sits at its DrawPos plus a corner offset based on the thing's draw size, lifted by two Altitudes.AltInc; a thing carried by a pawn is placed relative to the carrier (facing- and child-dependent offset, vanilla carried Y offsets) and requires the carrier to be spawned on the current map; anything else marks itself PendingRemoval. The overlay quad is 0.3 x 0.3 with alpha via _Color.</status-overlay-position>
+    <status-overlay-alpha>Overlays whose position is within 0.25 world units of the mouse, or that are listed in StorageLens.State.StorableForSelectedStorageInView while StorageLens is active (m-storage-lens-core.storable-set), fade to alpha 0.25; all others fade back to 1 (0.035 s).</status-overlay-alpha>
+  </statements>
+  <codemap>
+<![CDATA[
+* `GraphicsController_Ghost..ctor(IGraphicsManager, State, ThingStateManager)`
+* `GraphicObject_Ghost.Key` == `(Thing, GhostType)`
+* `GhostType` == `Preview | Pending`
+* `GraphicsController_Ghost.Update` -> `enablePlacementGhosts == false | State.CurrentMap == null` => `Clear` | `Find.CameraDriver.CurrentViewRect` -> `State.GhostPlacements` -> `ProcessGhostUpdates(Preview)` -> `ThingStateManager.AllPendingThings` -> `GetVisiblePendingTargets` -> `ProcessGhostUpdates(Pending)`
+* `ProcessGhostUpdates` -> `IGraphicsManager.GetAllGraphicObjects` -> `IGraphicsManager.RegisterGraphicObject` -> `ApplyFadeInEffect` | `existingGhost.Position = cell` | `RemoveGraphicObjectWithFadeOut` -> `ApplyFadeOutEffect` -> `IGraphicsManager.UnregisterGraphicObject`
+* `GraphicObject_Ghost..ctor(Thing, GhostType, Vector3?)` -> `new CachingThingRenderDataProvider(Thing, TrackedStateParts.Stuff | DrawPos | Rotation, copyMaterialForClient: true)`
+* `GraphicObject_Ghost.Update` -> `CachingThingRenderDataProvider.GetRenderData` -> `Material.shader = ShaderManager.SobelEdgeDetectShader` -> `MaterialPropertyBlock.SetColor | SetFloat(_FillColor | _OutlineColor | _Cutoff | _EdgeSensitivity | _EffectAlpha)`
+* `GraphicObject_Ghost.Update` -> `!SpawnedOrAnyParentSpawned | Material == null` => `GraphicObjectState.PendingRemoval`
+* `GraphicObject_Ghost.Render` -> `UnityEngine.Graphics.DrawMesh`
+* `GraphicsController_RadiusIndicator..ctor(IGraphicsManager, State, ThingStateManager, Input)` -> `new ThrottledValue<bool>(FogCheckIntervalTicks)`
+* `GraphicObject_RadiusIndicator.Key` == `typeof(GraphicObject_RadiusIndicator)`
+* `DetermineIfIndicatorShouldBeVisible` -> `enableRadiusIndicator && !Input.IsDragging && UntrackedSelectedThings.Any() && ThrottledValue<bool>.GetValue == false && State.GhostPlacements.Count == UntrackedSelectedThings.Count`
+* `CalculateTargetRadius` -> `Mathf.Max(RadiusPadding, Mathf.Sqrt(maxDistSq) + RadiusPadding)` -> `ApplyTweenRadius(ExpoEaseOut)` -> `IHasRadius.Radius`
+* `IsPendingMode` -> `SelectedThings.Any() && !UntrackedSelectedThings.Any()` => `PendingStateColor | DefaultIndicatorColor`
+* `shouldShowIndicator` == false => `ApplyTemporaryFadeOut` + `_isTemporarilyHidden = true` | `EnsureIndicatorVisible` -> `ApplyFadeIn` + `ApplyTweenRadius`
+* `GraphicsController_RadiusIndicator.Clear` -> `InitiateFullRemoval` -> `ApplyFadeOut` + `ApplyTweenRadius(0f)` + `IGraphicsManager.UnregisterGraphicObject`
+* `GraphicObject_RadiusIndicator.Render` -> `GenDraw.DrawCircleOutline(Position, Radius, Material)`
+* `GraphicsController_StatusOverlay..ctor(IGraphicsManager, State, ThingStateManager)` -> `_entries` + `SubscribeToEvents`
+* `ThingStateManager.PendingAdded | PendingTargetChanged | PendingRemoved | HeldAdded | HeldRemoved | CachesRecalculated` => `MarkNeedsResync` -> `_needsResync` => `SyncAllFromState`
+* `GraphicsController_StatusOverlay.Update` -> `!enableStatusOverlays | Find.CurrentMap == null | AllTrackedThings.Count == 0` => `ClearInternal` | `HasAnyVisibleTrackedThing` == false => `ClearInternal` | `SyncAllFromState` -> `RebuildHeldCells` -> `UpdatePartialsAndTextures` -> `UpdateOverlayAlphasByProximity`
+* `GraphicObject_StatusOverlay.Key` == `(Thing, typeof(GraphicObject_StatusOverlay))`
+* `GetOverlayTexturePath(DirectHaulStatus, isPartial)` -> `dh_pending_overlay_full | dh_pending_overlay_part_0 | dh_held_overlay_full | dh_held_overlay_part_0`
+* `ComputeIsPartial` -> `_pendingCellsMultiple | _heldCells | _pendingCells`
+* `UpdateOverlayAlphasByProximity` -> `StorageLens.IsActive` => `StorageLens.State.StorableForSelectedStorageInView` -> `ApplyAlphaTweensInternal` -> `ApplyAlphaTween(MinAlpha | 1.0f)` -> `IHasAlpha.Alpha`
+* `GraphicObject_StatusOverlay.Update` -> `CalculatePositionWhenCarriedByPawn | CalculatePositionWhenSpawnedOnMap` -> `GraphicObjectState.PendingRemoval`
+* `GraphicObject_StatusOverlay.Render` -> `MaterialPool.MatFrom(texturePath, ShaderDatabase.MetaOverlay)` -> `UnityEngine.Graphics.DrawMesh(MeshPool.plane10)`
+]]>
+  </codemap>
+</m-direct-haul-overlays>

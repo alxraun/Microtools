@@ -1,0 +1,21 @@
+<!-- parents: @.frostline/graph/s-direct-haul-storage-mode.xml -->
+<m-storage-mode-core>
+  <purpose>The DirectHaulStorageMode feature itself and its minimal State: activation gate, per-frame routing of the shared Input to the input handler and the two overlay controllers, and cleanup on deactivation.</purpose>
+  <statements>
+    <feature-frame>DirectHaulStorageMode.Update runs the stockpile-rect and storage-highlight controllers, then drag audio, then routes IsClick to InputHandler.HandleClick(StartDragCell) and IsDrag to HandleDrag(StartDragCell, CurrentDragCell). Deactivate stops the drag audio and clears State and both controllers.</feature-frame>
+    <state>State holds only CurrentMap and the selected haulable things; Clear resets the map and empties the selection.</state>
+  </statements>
+  <codemap>
+<![CDATA[
+* `DirectHaulStorageMode` : `IMicrotoolsFeature` + `IExposable`
+* `DirectHaulStorageMode..ctor(IGraphicsManager, Input)` -> `ActionDispatcher(State)` + `InputHandler(State, ActionDispatcher)` + `GraphicsController_StockpileRect(IGraphicsManager, ActionDispatcher, Input)` + `GraphicsController_StorageHighlight(IGraphicsManager, State, ActionDispatcher, Input)` + `DragSound`
+* `DirectHaulStorageMode.CanActivate` -> `MicrotoolsMod.Settings.enableDirectHaul && Input.IsModifierIncrement10xKeyDown && State.CurrentMap == Find.CurrentMap && Utils.GetSelectedHaulableThings(State.SelectedThings).Any()`
+* `DirectHaulStorageMode.Activate` -> `State.CurrentMap = Find.CurrentMap`
+* `DirectHaulStorageMode.Update` -> `Input.IsClick` => `InputHandler.HandleClick(Input.StartDragCell)` | `Input.IsDrag` => `InputHandler.HandleDrag(Input.StartDragCell, Input.CurrentDragCell)`
+* `Input.IsDragStart | Input.IsDragging | Input.IsDragEnd` -> `DragSound.Start | DragSound.Update | DragSound.End`
+* `DirectHaulStorageMode.Deactivate` -> `DragSound.End` + `State.Clear` + `GraphicsController_StockpileRect.Clear` + `GraphicsController_StorageHighlight.Clear`
+* `State` -> `CurrentMap | SelectedThings`
+* `State.Clear` => `CurrentMap = null` + `SelectedThings.Clear()`
+]]>
+  </codemap>
+</m-storage-mode-core>

@@ -1,0 +1,28 @@
+<!-- parents: @.frostline/graph/s-direct-haul-storage-mode.xml -->
+<m-storage-mode-overlays>
+  <purpose>Storage mode visuals: the drag rectangle preview of a stockpile being created or expanded and the coloured outline of the storage under the mouse, each a single GraphicObject keyed by its own type.</purpose>
+  <statements>
+    <rect-preview>While dragging with valid start and current cells and enableStorageCreationPreview on, a single GraphicObject_StockpileRect (keyed by a static id) draws the clipped drag rect as a 0.09-alpha fill with a 1-alpha edge; the edge colour is the start cell's stockpile colour or white.</rect-preview>
+    <hover-highlight>While not dragging, with enableStorageHighlightOnHover on and a storage under the mouse, one highlight outlines the storage's cells with DrawUtils.DrawThinFieldEdges: GraphicObject_BuildingHighlight for a Building (padding tweened 0.2 to 0.1) or GraphicObject_StockpileHighlight for a Zone_Stockpile (0.1 to 0), each keyed by its own type, fading in over 0.15 s; any other IStoreSettingsParent gets no highlight.</hover-highlight>
+    <highlight-color>The highlight is green when every selected def is allowed by the storage's current filter, red when none is (and all are allowed by the parent filter), white otherwise, when nothing is selected or when a filter is missing.</highlight-color>
+    <highlight-reuse>On hide the highlight fades out, tweens its padding back and is unregistered; on the next show the object under the key is revived if pending removal, retargeted when the storage changed, or replaced when the key holds a different highlight type.</highlight-reuse>
+  </statements>
+  <codemap>
+<![CDATA[
+* `GraphicsController_StockpileRect` : `IGraphicsController` -> `GraphicObject_StockpileRect`
+* `GraphicObject_StockpileRect.GraphicObjectId` == `GraphicObject_StockpileRect.Key`
+* `Input.IsDragging && Input.StartDragCell.IsValid && Input.CurrentDragCell.IsValid && enableStorageCreationPreview` => `GraphicObject_StockpileRect.Color | StartCell | EndCell` -> `IGraphicsManager.RegisterGraphicObject` | `RequestGraphicObjectRemoval` -> `IGraphicsManager.UnregisterGraphicObject`
+* `GetEdgeColor(startCell)` -> `ActionDispatcher.FindStockpileAt(startCell).color` | `Color.white`
+* `GraphicObject_StockpileRect.Update` -> `CellRect.FromLimits(StartCell, EndCell).ClipInsideRect(map.BoundsRect(NoZoneEdgeWidth))` -> `CalculateFinalColors` -> `UpdateLineMaterialIfNeeded` -> `UpdateCachedGeometryIfNeeded`
+* `GraphicObject_StockpileRect.Render` -> `UnityEngine.Graphics.DrawMesh(MeshPool.plane10)` + `GenDraw.DrawLineBetween`
+* `GraphicsController_StorageHighlight` : `IGraphicsController` -> `GraphicObject_BuildingHighlight | GraphicObject_StockpileHighlight`
+* `!Input.IsDragging && enableStorageHighlightOnHover && ActionDispatcher.FindStorageAt(Verse.UI.MouseCell) != null` => `UpdateHighlightInternal` | `ClearInternal`
+* `IStoreSettingsParent is Building` => `GraphicObject_BuildingHighlight` | `is Zone_Stockpile` => `GraphicObject_StockpileHighlight` | `default` => `_currentTarget = null`
+* `EnsureHighlightObject` -> `IGraphicsManager.TryGetGraphicObject` -> `IGraphicObject.Target` | `IGraphicsManager.RegisterGraphicObject` -> `ApplyHighlightTweens` -> `IHasAlpha.Alpha` + `IHasPadding.Padding`
+* `GetHighlightColorForStorage` -> `GetParentStoreSettings.filter.Allows(def)` + `GetStoreSettings.filter.Allows(def)` => `AllowedColor | DisallowedColor | Color.white`
+* `ClearInternal` -> `ApplyHighlightAlphaTween(0f)` + `ApplyHighlightPaddingTween(DefaultBuildingPadding | DefaultZonePadding)` -> `IGraphicsManager.UnregisterGraphicObject`
+* `GraphicObject_StockpileHighlight.Target` -> `Zone_Stockpile.Cells` -> `DrawUtils.DrawThinFieldEdges`
+* `GraphicObject_BuildingHighlight.Target` -> `Building.OccupiedRect()` -> `DrawUtils.DrawThinFieldEdges`
+]]>
+  </codemap>
+</m-storage-mode-overlays>

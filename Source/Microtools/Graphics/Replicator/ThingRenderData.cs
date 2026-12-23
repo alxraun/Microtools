@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-render-replicator.xml
 using UnityEngine;
 
 namespace Microtools.Graphics.Replicator

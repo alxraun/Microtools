@@ -1,0 +1,44 @@
+<!-- parents: @.frostline/graph/s-graphics.xml -->
+<m-render-replicator>
+  <purpose>ThingRenderDataReplicator rebuilds how vanilla would draw a Thing (mesh, TRS matrix, material) for a given graphic type and holder, so overlays can redraw the same silhouette; CachingThingRenderDataProvider wraps it with change detection and per-client material copies.</purpose>
+  <statements>
+    <render-data>ThingRenderData is a mutable (Mesh, Matrix4x4, Material) triple; GetRenderData returns an empty triple (null mesh, identity matrix, null material) when the thing or its Graphic is null or when the chosen strategy yields no mesh or material.</render-data>
+    <strategy-selection>RenderStrategyFactory returns the first enabled strategy whose CanHandle accepts the thing, in the order Pawn (Pawn or Corpse), SingleGraphic (Graphic_Single), RandomRotated (Graphic_RandomRotated), MultiGraphic (Graphic_Multi), CollectionGraphic (Graphic_Collection); otherwise a new SingleGraphicStrategy is used.</strategy-selection>
+    <base-strategy>BaseRenderStrategy takes the mesh from Graphic.MeshAt(rot), the material from Graphic.MatSingleFor(thing), rotation rot.AsAngle plus extraRotation, position offset Graphic.DrawOffset(rot) and unit scale; the initial matrix is TRS(DrawPos + offset, rotation, scale).</base-strategy>
+    <collection-subgraphics>CollectionGraphicStrategy resolves the sub-graphic for the thing from Graphic_StackCount, Graphic_Random, Graphic_Indexed, Graphic_MealVariants or, with Biotech active, Graphic_Genepack, falling back to a reflective SubGraphicFor call and then to the base behaviour.</collection-subgraphics>
+    <decorator-chain>After the strategy, every decorator registered in DecoratorRegistry (Equipment, Shelf, CarriedItem, Book, OpenBook, in that order) that is enabled and CanApply transforms the data in place; decorators may rewrite the matrix, and OpenBookDecorator also replaces mesh and material with the book's open graphic.</decorator-chain>
+    <altitude-snap>After decoration the final position Y is reset to the base DrawPos.y plus the global altitude offset (zero in Release), keeping a decorator-induced Y displacement only when it exceeds 0.001; smaller displacements are discarded.</altitude-snap>
+    <material-ownership>With returnOriginalMaterial == false (the default) GetRenderData returns a new Material copy per call; with true it returns the shared material produced by the strategy and decorators.</material-ownership>
+    <deterministic-random-rotation>Random rotation for Graphic_RandomRotated things is deterministic: -maxAngle + (thingIDNumber * 542) mod 2*maxAngle, where maxAngle is read by reflection from Graphic_RandomRotated.maxAngle and defaults to 35 degrees when absent or not positive.</deterministic-random-rotation>
+    <cache-invalidation>CachingThingRenderDataProvider re-replicates only when a tracked TrackedStateParts member changed since the last record (position, rotation, map id, stack count, stuff, parent holder and, for a carried thing, the carrier pawn and its DrawPos, DrawPos, Graphic); a null or destroyed thing yields empty render data.</cache-invalidation>
+    <material-copy>With copyMaterialForClient the provider hands out a private Material instance, recreated whenever the replicator's original material changes, and destroys it on Dispose or when the thing becomes invalid; without it the replicator's material reference is passed through.</material-copy>
+    <debug-toggles>Strategy, decorator and altitude TweakValue switches exist only in DEBUG builds; Release builds have every strategy and decorator enabled and a zero altitude offset.</debug-toggles>
+  </statements>
+  <codemap>
+<![CDATA[
+* `ThingRenderDataReplicator.GetRenderData(Thing, returnOriginalMaterial)` -> `RenderStrategyFactory.GetStrategy(Graphic, Thing)` -> `IRenderDataReplicatorStrategy.GetMesh | GetMaterial | GetRotation | GetPositionOffset | GetScale` -> `Matrix4x4.TRS` -> `DecoratorRegistry.GetApplicableDecorators` -> `IRenderDataReplicatorDecorator.Decorate`
+* `thing.Graphic == null | initialMeshRef == null | initialMaterialRef == null` => `new ThingRenderData(null, Matrix4x4.identity, null)`
+* `returnOriginalMaterial == false` => `new Material(finalMaterialRef)`
+* `RenderStrategyFactory._strategies` == `[PawnStrategy, SingleGraphicStrategy, RandomRotatedStrategy, MultiGraphicStrategy, CollectionGraphicStrategy]` | `new SingleGraphicStrategy()`
+* `PawnStrategy.CanHandle` -> `thing is Pawn | Corpse`
+* `SingleGraphicStrategy.CanHandle` -> `Graphic_Single`
+* `RandomRotatedStrategy.CanHandle` -> `Graphic_RandomRotated`
+* `MultiGraphicStrategy.CanHandle` -> `Graphic_Multi`
+* `CollectionGraphicStrategy.CanHandle` -> `Graphic_Collection` -> `GetSubGraphicFor` -> `Graphic_StackCount | Graphic_Random | Graphic_Indexed | Graphic_MealVariants | Graphic_Genepack`.SubGraphicFor
+* `BaseRenderStrategy` : `IRenderDataReplicatorStrategy` -> `Graphic.MeshAt` + `Graphic.MatSingleFor` + `Rot4.AsAngle` + `Graphic.DrawOffset` + `Vector3.one`
+* `PawnStrategy` -> `HumanlikeMeshPoolUtility.GetHumanlikeBodySetForPawn` + `PawnRenderingTree.BodyGraphic` -> `ApplyDecorators` -> `PawnHumanoidTransparencyDecorator | PawnCorpseRotationDecorator | PawnPostureRotationDecorator | PawnCorpsePositionDecorator | PawnBedPositionDecorator | PawnCarriedPositionDecorator`
+* `DecoratorRegistry._decorators` == `[EquipmentDecorator, ShelfDecorator, CarriedItemDecorator, BookDecorator, OpenBookDecorator]`
+* `EquipmentDecorator.CanApply` -> `ThingWithComps.ParentHolder is Pawn_EquipmentTracker`
+* `ShelfDecorator.CanApply` -> `ThingCategory.Item && Thing.Spawned && Building_Storage && !(thing is Book)` -> `WeaponRotationDecorator | ApparelRotationDecorator | GraphicMultiDecorator`
+* `CarriedItemDecorator.CanApply` -> `Thing.ParentHolder is Pawn_CarryTracker` -> `CarriedItemPositionOffsetDecorator | CarriedItemCorpseRotationDecorator | CarriedItemRandomRotatedRotationDecorator | CarriedItemPawnRotationDecorator`
+* `BookDecorator.CanApply` -> `Book && Thing.Spawned && Building_Storage`
+* `OpenBookDecorator.CanApply` -> `Book.IsOpen && BookComp.Props.openGraphic` -> `openGraphic.MeshAt | MatAt`
+* `ReplicatorHelper.GetRandomRotationAngle` -> `Graphic_RandomRotated.maxAngle` -> `thingIDNumber * randomAngleMultiplier % angleRange` - `maxAngle`
+* `TrackedStateParts` == `Position | Rotation | MapId | StackCount | Stuff | ParentHolder | DrawPos | Graphic`
+* `CachingThingRenderDataProvider..ctor(Thing, TrackedStateParts, copyMaterialForClient)` -> `RefreshData` -> `ThingRenderDataReplicator.GetRenderData(thing, true)`
+* `CachingThingRenderDataProvider.GetRenderData` -> `IsUpdateRequired` == true => `RefreshData`
+* `copyMaterialForClient` => `new Material(_actualOriginalMaterialFromReplicator)`
+* `CachingThingRenderDataProvider.Dispose` -> `UnityEngine.Object.Destroy(_copiedMaterialForClientCache)`
+]]>
+  </codemap>
+</m-render-replicator>

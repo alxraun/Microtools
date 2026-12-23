@@ -1,0 +1,30 @@
+<!-- parents: @.frostline/graph/s-direct-haul.xml -->
+<m-direct-haul-job>
+  <purpose>Pawn-side execution of a committed placement: WorkGiver_DirectHaul offers Pending things as work and JobDriver_DirectHaul carries the thing to its target cell, placing it there or in a neighbour and marking it Held.</purpose>
+  <statements>
+    <workgiver-scan>WorkGiver_DirectHaul is a WorkGiver_Scanner over ThingRequestGroup.HaulableEver with PathEndMode.ClosestTouch and MaxPathDanger Deadly; PotentialWorkThingsGlobal yields only ThingStateManager.AllPendingThings of the pawn's map.</workgiver-scan>
+    <job-conditions>JobOnThing returns null unless the thing's target is valid, both the thing's cell and the target cell are inside the pawn's allowed area, both are reachable, and both the thing and the cell are reservable by the pawn; otherwise it creates the Microtools_DirectHaul job with count = stack count, haulMode ToCellNonStorage and playerForced = forced.</job-conditions>
+    <toils>JobDriver_DirectHaul reserves the thing and the cell, then runs: goto thing, carry, jump back to goto when nothing is carried, reserve cell, goto cell, place, release cell, release thing. The job fails when the thing is destroyed, null or forbidden or when either cell leaves the pawn's allowed area.</toils>
+    <carry-count>The carry toil takes min(job.count, carryTracker.AvailableStackSpace, stackCount) items; zero or a failed TryStartCarry ends the job as Incompletable.</carry-count>
+    <split-transfer>When carrying splits the stack (the carried thing is a different object from the target), the carried part is registered as Pending with the original thing's target cell before the pawn moves on.</split-transfer>
+    <cell-acceptance>A cell accepts the carried thing when it is in bounds, standable, not impassable, inside the pawn's allowed area, holds only items of the same def within the stack limit, and holds nothing that would be wiped by or wipe the thing being placed.</cell-acceptance>
+    <placement-fallback>PlaceHauledThingAction first tries the target cell, then the eight adjacent cells in randomized order; the first accepted cell receives a direct drop. The resulting thing, or the carried thing when no other thing results, is marked Held through ThingStateManager.SetHeld.</placement-fallback>
+    <fail-cancels-placement>When no cell accepts the thing, the job ends Incompletable and the carried thing is removed from tracking, so it is neither Pending nor Held afterwards.</fail-cancels-placement>
+  </statements>
+  <codemap>
+<![CDATA[
+* `WorkGiver_DirectHaul` : `WorkGiver_Scanner` -> `ThingRequest.ForGroup(ThingRequestGroup.HaulableEver)` + `PathEndMode.ClosestTouch` + `Danger.Deadly`
+* `WorkGiver_DirectHaul.PotentialWorkThingsGlobal` -> `Map.GetMicrotoolsMapComponent().DirectHaul.ThingStateManager.AllPendingThings`
+* `WorkGiver_DirectHaul.JobOnThing` -> `ThingStateManager.GetTarget` + `IntVec3.InAllowedArea` + `Pawn.CanReach` + `Pawn.CanReserve` => `JobMaker.MakeJob(MicrotoolsDefOf.Microtools_DirectHaul, t, cell)` + `job.count = stackCount` + `HaulMode.ToCellNonStorage`
+* `JobDriver_DirectHaul` : `JobDriver` -> `TargetIndex.A` + `TargetIndex.B`
+* `JobDriver_DirectHaul.TryMakePreToilReservations` -> `Pawn.Reserve(HaulableThing)` + `Pawn.Reserve(StoreCell)`
+* `MakeNewToils` -> `FailOnDestroyedOrNull(A)` + `FailOnForbidden(A)` -> `Toils_Reserve.Reserve(A)` -> `GoToHaulable` -> `CarryItem` -> `JumpIfCannotCarry` -> `Toils_Reserve.Reserve(B)` -> `GoToStoreCell` -> `PlaceItem` -> `Toils_Reserve.Release(B)` -> `Toils_Reserve.Release(A)`
+* `JumpIfCannotCarry` -> `Pawn_CarryTracker.CarriedThing == null` => `Toils_Jump.JumpIf(GoToHaulable)`
+* `StartCarryAction` -> `Pawn_CarryTracker.AvailableStackSpace` + `job.count` + `stackCount` => `Pawn_CarryTracker.TryStartCarry` -> `TransferPendingStatusIfSplit` -> `ThingStateManager.SetPending(carriedThing, targetCell)` | `LogIncompletable`
+* `PlaceHauledThingAction` -> `TryPlaceThingInCell(StoreCell)` | `TryPlaceThingInAdjacentCell(GenAdj.AdjacentCells8WayRandomized)` | `FailAndCancelPlacement`
+* `CanPlaceInCell` -> `IntVec3.InBounds && Standable && !Impassable && InAllowedArea && same ThingDef items && stackCount <= ThingDef.stackLimit`
+* `TryPlaceThingInCell` -> `Pawn_CarryTracker.TryDropCarriedThing(cell, ThingPlaceMode.Direct)` => `HandleSuccessfulDrop` -> `ThingStateManager.SetHeld`
+* `FailAndCancelPlacement` -> `Pawn_JobTracker.EndCurrentJob(JobCondition.Incompletable)` + `ThingStateManager.Remove(carriedThing)`
+]]>
+  </codemap>
+</m-direct-haul-job>

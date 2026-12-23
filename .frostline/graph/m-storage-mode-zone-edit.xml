@@ -1,0 +1,25 @@
+<!-- parents: @.frostline/graph/s-direct-haul-storage-mode.xml -->
+<m-storage-mode-zone-edit>
+  <purpose>World edits of the storage mode: InputHandler maps click and drag gestures to actions and ActionDispatcher performs them, finding the storage under a cell, toggling filter allowances, and creating or expanding Zone_Stockpile.</purpose>
+  <statements>
+    <storage-lookup>ActionDispatcher.FindStorageAt returns the IStoreSettingsParent at a cell: the slot-group parent (shelves, containers) or otherwise the zone; FindStockpileAt returns only a Zone_Stockpile.</storage-lookup>
+    <click-toggle>A click on a storage toggles the allowance of all selected things' defs at once: the new state is allow unless every def is already allowed, defs the parent storage does not allow are skipped, and the checkbox sound is played only when something changed. No storage under the cell plays ClickReject; nothing selected plays Tick_Tiny.</click-toggle>
+    <drag-stockpile>A drag whose rect (clipped inside the no-zone-edge bounds) is non-empty expands the Zone_Stockpile under the start cell, or creates a new Zone_Stockpile covering the valid cells of the rect. A new zone starts from StorageSettingsPreset.DefaultStockpile with its filter set to allow nothing and is deregistered again when no cell is valid. After a change the haul designations on things stored in the zone are removed and Designate_ZoneAdd_Stockpile plays, otherwise ClickReject.</drag-stockpile>
+    <zoneable-cell>A cell can join a stockpile only when no zone occupies it, Designator_ZoneAdd.IsZoneableCell accepts it and its terrain is not impassable.</zoneable-cell>
+  </statements>
+  <codemap>
+<![CDATA[
+* `InputHandler..ctor(State, ActionDispatcher)` -> `HandleClick | HandleDrag`
+* `HandleClick` -> `ActionDispatcher.FindStorageAt(cell)` == null => `SoundDefOf.ClickReject` | `State.SelectedThings.Select(t.def)` -> `ActionDispatcher.ToggleThingDefsAllowance` | `State.SelectedThings.Count == 0` => `SoundDefOf.Tick_Tiny`
+* `HandleDrag` -> `CellRect.FromLimits(startCell, endCell).ClipInsideRect(map.BoundsRect(NoZoneEdgeWidth))` == empty => `SoundDefOf.ClickReject` | `ActionDispatcher.FindStockpileAt(startCell)` != null => `ActionDispatcher.ExpandStockpile` | `ActionDispatcher.CreateStockpileAt` => `SoundDefOf.Designate_ZoneAdd_Stockpile | ClickReject`
+* `ActionDispatcher.FindStorageAt` -> `Map.haulDestinationManager.SlotGroupParentAt(cell) | IntVec3.GetZone(map)` : `IStoreSettingsParent`
+* `ActionDispatcher.FindStockpileAt` -> `IntVec3.GetZone(map)` : `Zone_Stockpile`
+* `ActionDispatcher.CreateStockpileAt` -> `new Zone_Stockpile(StorageSettingsPreset.DefaultStockpile, Map.zoneManager)` -> `Map.zoneManager.RegisterZone` -> `StorageSettings.filter.SetDisallowAll` -> `CanPlaceStockpileAt` => `Zone_Stockpile.AddCell` | `Map.zoneManager.DeregisterZone`
+* `ActionDispatcher.ExpandStockpile` -> `!Zone_Stockpile.ContainsCell(cell) && CanPlaceStockpileAt(cell)` => `Zone_Stockpile.AddCell`
+* `CanPlaceStockpileAt` -> `Map.zoneManager.ZoneAt(cell) == null && Designator_ZoneAdd.IsZoneableCell(cell, map).Accepted && TerrainDef.passability != Traversability.Impassable`
+* `ActionDispatcher.ToggleThingDefsAllowance` -> `IStoreSettingsParent.GetStoreSettings | GetParentStoreSettings` -> `allow == !thingDefs.All(filter.Allows)` -> `StorageSettings.filter.SetAllow(def, allow)` => `SoundDefOf.Checkbox_TurnedOn | SoundDefOf.Checkbox_TurnedOff`
+* `parentSettings.filter.Allows(def) == false` => `continue`
+* `Zone_Stockpile.AddCell` => `SlotGroup.RemoveHaulDesignationOnStoredThings`
+]]>
+  </codemap>
+</m-storage-mode-zone-edit>

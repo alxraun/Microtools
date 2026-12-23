@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-direct-haul-hooks.xml
 using HarmonyLib;
 using Verse;
 using Verse.AI;

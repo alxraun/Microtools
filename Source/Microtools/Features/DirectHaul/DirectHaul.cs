@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-direct-haul-core.xml
 using Microtools.Graphics;
 using Verse;
 

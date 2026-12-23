@@ -1,3 +1,4 @@
+// parents: @.frostline/graph/m-settings-ui.xml
 using Microtools.Settings;
 using RimWorld;
 using UnityEngine;
