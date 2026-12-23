@@ -4,7 +4,22 @@ mods:
     exclude: [obj/, bin/]
   brrainz.harmony:
     workshop: 2009463077
+  rimworks.rimlogging:
+    workshop: 3733484696
+  rimworks.pickle:
+    workshop: 3791648678
   dubwise.dubsperformanceanalyzer.steam:
     workshop: 2038874626
+  mehni.pickupandhaul:
+    workshop: 1279012058
+  alx.microtools.test:
+    path: Mods/Microtools.Test
+    exclude: [obj/, bin/]
+hooks:
+  beforeRun:
+    - dotnet build Source/Microtools/Microtools.csproj
+    - dotnet build Source/Microtools.Test/Microtools.Test.Pickle.csproj
+timeouts:
+  run: 900
 profiles:
   default: [brrainz.harmony, dubwise.dubsperformanceanalyzer.steam, alx.microtools]

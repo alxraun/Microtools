@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Microtools.Test.Pickle</AssemblyName>
+    <RootNamespace>Microtools.Test.Pickle</RootNamespace>
+    <OutputPath>..\..\Mods\Microtools.Test\Pickle\Assemblies\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <LangVersion>latest</LangVersion>
+    <DebugType>portable</DebugType>
+    <DebugSymbols>true</DebugSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Compile-time stubs only: the Pickle mod supplies the real
+         assemblies at run time. Major version must match the Pickle mod. -->
+    <PackageReference
+      Include="RimWorks.Pickle.Ref"
+      Version="7.*"
+      ExcludeAssets="runtime"
+      PrivateAssets="all"
+    />
+    <!-- Bind by name at run time: RimWorld loads Microtools.dll before
+         Pickle loads the steps assembly. Private=false keeps the copy out
+         of the steps output so it cannot shadow the loaded one. -->
+    <ProjectReference
+      Include="..\Microtools\Microtools.csproj"
+      Private="false"
+    />
+  </ItemGroup>
+  <ItemGroup>
+    <FeatureFile Include="Features/**/*.feature" />
+  </ItemGroup>
+  <!-- Forward slashes throughout: raw backslashes inside Exec command
+       strings are literal characters on Linux. -->
+  <Target Name="DeployPickle" AfterTargets="Build">
+    <Copy
+      SourceFiles="@(FeatureFile)"
+      DestinationFolder="../../Mods/Microtools.Test/Pickle/Features/"
+      SkipUnchangedFiles="true"
+    />
+  </Target>
+</Project>

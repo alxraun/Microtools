@@ -74,3 +74,6 @@ assetbundlebuilder
 # Build artifacts and local tools
 .build/
 .rwh/
+
+# release output
+artifacts/

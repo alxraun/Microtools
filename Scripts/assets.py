@@ -7,10 +7,6 @@ import re
 from pathlib import Path
 from typing import List, Optional
 
-import setup
-
-setup.Runtime.enforce_venv()
-
 try:
     import tomllib
 except ImportError:
@@ -18,24 +14,56 @@ except ImportError:
     sys.exit(1)
 
 import tempfile
-import utils
-from utils import UI
+
+PROJECT = Path(__file__).resolve().parent.parent
+BUILD = PROJECT / ".build"
+TOOLS = BUILD / "tools"
+
+
+def _err(text: str, hint: Optional[str] = None):
+    sys.stderr.write(f"✗ {text}\n")
+    if hint:
+        sys.stderr.write(f"  Hint: {hint}\n")
+
+
+def _ok(text: str):
+    sys.stderr.write(f"✓ {text}\n")
+
+
+def _info(text: str):
+    sys.stderr.write(f"• {text}\n")
+
+
+def _step(text: str):
+    sys.stderr.write(f"➜ {text}\n")
+
+
+def _header(text: str):
+    sys.stderr.write(f"{text}\n{'─' * len(text)}\n")
+
+
+def _print_output(text: str):
+    sys.stderr.write(f"{text}\n")
+
+
+def run(cmd: List[str], cwd: Optional[Path] = None) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, cwd=cwd, check=True, text=True, capture_output=True)
 
 
 class AssetConfig:
-    CONFIG_PATH = utils.Paths.PROJECT / "assetbundler.toml"
+    CONFIG_PATH = PROJECT / "assetbundler.toml"
 
     @classmethod
     def load(cls) -> dict:
         if not cls.CONFIG_PATH.exists():
-            UI.error(f"Configuration file not found at '{cls.CONFIG_PATH}'.")
+            _err(f"Configuration file not found at '{cls.CONFIG_PATH}'.")
             sys.exit(1)
 
         try:
             with open(cls.CONFIG_PATH, "rb") as f:
                 return tomllib.load(f)
         except (OSError, tomllib.TOMLDecodeError) as e:
-            UI.error(f"Failed to read configuration file: {e}")
+            _err(f"Failed to read configuration file: {e}")
             sys.exit(1)
 
     @classmethod
@@ -43,16 +71,16 @@ class AssetConfig:
         config = cls.load()
         output_dir = config.get("global", {}).get("output_directory", "")
         if not output_dir:
-            UI.error("'output_directory' not specified in config.")
+            _err("'output_directory' not specified in config.")
             sys.exit(1)
-        return utils.Paths.PROJECT / output_dir
+        return PROJECT / output_dir
 
     @classmethod
     def get_bundle_names(cls) -> List[str]:
         config = cls.load()
         bundles = config.get("bundles", {})
         if not bundles:
-            UI.error("No bundles defined in config.")
+            _err("No bundles defined in config.")
             sys.exit(1)
         return list(bundles.keys())
 
@@ -64,7 +92,7 @@ class AssetConfig:
         if not temp_path_str or os.path.isabs(temp_path_str):
             return None
 
-        absolute_temp_path = (utils.Paths.PROJECT / temp_path_str).resolve()
+        absolute_temp_path = (PROJECT / temp_path_str).resolve()
 
         with open(cls.CONFIG_PATH, "r", encoding="utf-8") as f:
             toml_content = f.read()
@@ -83,20 +111,18 @@ class AssetConfig:
 class AbbTool:
     TOOL_ID = "CryptikLemur.AssetBundleBuilder"
     TOOL_VERSION = "4.0.1"
-    ABB_PATH = utils.Paths.TOOLS / "assetbundlebuilder"
+    ABB_PATH = TOOLS / "assetbundlebuilder"
 
     @classmethod
     def build(cls, bundle_name: str):
         if not cls.ABB_PATH.exists():
-            UI.error(
-                "ABB tool not found.", hint="Run 'python Scripts/setup.py setup assets'"
-            )
+            _err("ABB tool not found.", hint=f"install it to '{cls.ABB_PATH}'")
             sys.exit(1)
 
         temp_config = AssetConfig.create_temp_config_with_absolute_paths()
         config_path = temp_config if temp_config else str(AssetConfig.CONFIG_PATH)
 
-        UI.step(f"Building bundle '{bundle_name}'...")
+        _step(f"Building bundle '{bundle_name}'...")
 
         cmd = [
             str(cls.ABB_PATH),
@@ -109,14 +135,14 @@ class AbbTool:
         ]
 
         try:
-            utils.run(cmd, cwd=utils.Paths.PROJECT, capture=True)
-            UI.success(f"Successfully built '{bundle_name}'.")
+            run(cmd, cwd=PROJECT)
+            _ok(f"Successfully built '{bundle_name}'.")
         except subprocess.CalledProcessError as e:
-            UI.error(f"Build failed for '{bundle_name}'.")
+            _err(f"Build failed for '{bundle_name}'.")
             if e.stdout:
-                UI.print_line(e.stdout)
+                _print_output(e.stdout)
             if e.stderr:
-                UI.print_line(e.stderr)
+                _print_output(e.stderr)
             sys.exit(1)
         finally:
             if temp_config and os.path.exists(temp_config):
@@ -137,26 +163,24 @@ class AssetCleaner:
     def clean_bundles(cls):
         output_dir = AssetConfig.get_output_directory()
         if not output_dir.exists():
-            UI.info("Output directory does not exist. Nothing to clean.")
+            _info("Output directory does not exist. Nothing to clean.")
             return
 
-        with UI.spin(f"Cleaning bundles in '{output_dir}'..."):
-            count = 0
-            for f in output_dir.iterdir():
-                if f.is_file() and f.suffix != ".manifest" and cls._is_unity_bundle(f):
-                    f.unlink()
-                    count += 1
-        UI.success(f"Removed {count} bundle file(s).")
+        count = 0
+        for f in output_dir.iterdir():
+            if f.is_file() and f.suffix != ".manifest" and cls._is_unity_bundle(f):
+                f.unlink()
+                count += 1
+        _ok(f"Removed {count} bundle file(s).")
 
     @classmethod
     def clean_cache(cls):
-        cache_dir = utils.Paths.BUILD / "cache" / "unity-project"
+        cache_dir = BUILD / "cache" / "unity-project"
         if cache_dir.exists():
-            with UI.spin(f"Cleaning build cache at '{cache_dir}'..."):
-                shutil.rmtree(cache_dir)
-            UI.success("Build cache removed.")
+            shutil.rmtree(cache_dir)
+            _ok("Build cache removed.")
         else:
-            UI.info("Build cache not found.")
+            _info("Build cache not found.")
 
     @classmethod
     def clean_manifests(cls):
@@ -164,46 +188,44 @@ class AssetCleaner:
         if not output_dir.exists():
             return
 
-        with UI.spin(f"Cleaning manifests in '{output_dir}'..."):
-            count = 0
-            for f in output_dir.glob("*.manifest"):
-                f.unlink()
-                count += 1
-        UI.success(f"Removed {count} manifest file(s).")
+        count = 0
+        for f in output_dir.glob("*.manifest"):
+            f.unlink()
+            count += 1
+        _ok(f"Removed {count} manifest file(s).")
 
     @classmethod
     def clean_meta(cls):
-        assets_dir = utils.Paths.PROJECT / "Assets"
+        assets_dir = PROJECT / "Assets"
         if not assets_dir.exists():
             return
 
-        with UI.spin(f"Cleaning .meta files in '{assets_dir}'..."):
-            count = 0
-            for f in assets_dir.glob("**/*.meta"):
-                f.unlink()
-                count += 1
-        UI.success(f"Removed {count} meta file(s).")
+        count = 0
+        for f in assets_dir.glob("**/*.meta"):
+            f.unlink()
+            count += 1
+        _ok(f"Removed {count} meta file(s).")
 
 
 def run_build(args):
     bundles = AssetConfig.get_bundle_names()
-    UI.header("Starting Asset Bundle Build")
+    _header("Starting Asset Bundle Build")
 
     for bundle in bundles:
         AbbTool.build(bundle)
 
-    UI.success("All bundles built successfully.")
+    _ok("All bundles built successfully.")
 
 
 def run_clean(args):
     if not any([args.bundles, args.cache, args.manifests, args.meta, args.all]):
-        UI.error(
+        _err(
             "No cleanup action specified.",
             hint="Use --all or specific flags like --bundles",
         )
         sys.exit(1)
 
-    UI.header("Starting Asset Cleanup")
+    _header("Starting Asset Cleanup")
 
     if args.bundles or args.all:
         AssetCleaner.clean_bundles()
@@ -217,12 +239,10 @@ def run_clean(args):
     if args.meta or args.all:
         AssetCleaner.clean_meta()
 
-    UI.success("Cleanup finished.")
+    _ok("Cleanup finished.")
 
 
 def main():
-    setup.Runtime.enforce_venv()
-
     parser = argparse.ArgumentParser(description="Manage Microtools assets")
     subparsers = parser.add_subparsers(dest="command", metavar="", required=True)
 
@@ -250,7 +270,7 @@ def main():
     try:
         args.func(args)
     except KeyboardInterrupt:
-        UI.error("Cancelled by user.")
+        _err("Cancelled by user.")
         sys.exit(130)
 
 

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <packageId>alx.microtools.test</packageId>
+  <name>Microtools Alpha - Test</name>
+  <author>alx</author>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+  <modDependencies>
+    <li>
+      <packageId>alx.microtools</packageId>
+      <displayName>Microtools Alpha</displayName>
+      <steamWorkshopUrl>steam://url/CommunityFilePage/3471834885</steamWorkshopUrl>
+    </li>
+    <li>
+      <packageId>rimworks.pickle</packageId>
+      <displayName>Pickle</displayName>
+      <steamWorkshopUrl>steam://url/CommunityFilePage/3791648678</steamWorkshopUrl>
+    </li>
+  </modDependencies>
+  <loadAfter>
+    <li>alx.microtools</li>
+    <li>rimworks.pickle</li>
+  </loadAfter>
+  <description>Test companion mod for Microtools Alpha: Pickle scenarios and steps. Development only, never publish to the Workshop.</description>
+</ModMetaData>
