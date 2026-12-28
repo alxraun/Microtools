@@ -278,8 +278,8 @@ def build(version: str) -> Path:
 
 
 def run_tests() -> None:
-    """The gate: the Pickle smoke suite against the live game via rwh."""
-    with step("Pickle smoke suite"):
+    """The gate: the RimWorld pytest suite against the live game via rwh."""
+    with step("RimWorld pytest suite"):
         result = run(sys.executable, "Scripts/test.py", check=False)
         print(result.stdout.rstrip())
         if result.stderr.strip():
@@ -335,7 +335,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--dry-run", action="store_true", help="build and verify locally; no Git tags, no GitHub")
     parser.add_argument("--repo", metavar="OWNER/NAME", help="target repository (default: $MICROTOOLS_RELEASE_REPO, else the origin remote)")
     parser.add_argument("--resume", action="store_true", help="continue a draft release whose tag already points at HEAD")
-    parser.add_argument("--skip-tests", action="store_true", help="publish without running the Pickle smoke suite")
+    parser.add_argument("--skip-tests", action="store_true", help="publish without running the RimWorld pytest suite")
     parser.add_argument("-v", "--verbose", action="store_true", help="print every command")
     args = parser.parse_args(argv)
     VERBOSE = args.verbose
@@ -358,7 +358,7 @@ def main(argv: list[str]) -> int:
             return 0
         state = preflight(args, tag, repo)
         if args.skip_tests:
-            skipped("Pickle smoke suite", "--skip-tests")
+            skipped("RimWorld pytest suite", "--skip-tests")
         else:
             run_tests()
         url = publish(args, version, tag, repo, state, zip_path)

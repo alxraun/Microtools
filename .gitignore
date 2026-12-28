@@ -77,3 +77,7 @@ assetbundlebuilder
 
 # release output
 artifacts/
+
+# RimWorldHarness skill (installed by `rwh init`, regenerable)
+.agents/skills/rwh/
+!Tests/lib/

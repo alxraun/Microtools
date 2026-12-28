@@ -1,0 +1,29 @@
+<!-- parents: @.frostline/graph/p-microtools.xml -->
+<s-testing>
+  <purpose>Verify Microtools behaviour across features and mod combinations in reproducible RimWorld environments.</purpose>
+  <statements>
+    <live-runtime>RimWorldHarness (RWH) executes gameplay scenarios inside a live RimWorld process with Microtools loaded.</live-runtime>
+    <orchestration>pytest collects scenarios, runs them serially and reports their results.</orchestration>
+    <execution-unit>Each test_*.csx file defines one pytest item executed by one rwh exec invocation.</execution-unit>
+    <session-reuse>The runner reuses its own RWH Run for consecutive scenarios with the same ordered mod list and restarts the game when that list changes.</session-reuse>
+    <world-isolation>Fixtures build the world and restore the state they manage before reuse. Scenarios clean up any changes outside that contract.</world-isolation>
+    <mod-composition>Compatibility environments extend the test profile with the package IDs listed in the local mods.yaml file, in declaration order.</mod-composition>
+    <evidence>Diagnostic artifacts belong to the numbered RWH Run that produced them. The pytest summary identifies each Run by its Player.log path.</evidence>
+  </statements>
+  <codemap>
+<![CDATA[
+* `Scripts/test.py` -> `pytest` -> `Tests/conftest.py`
+* `pytest_collect_file` -> `Script.collect` -> `Scenario` : `pytest.Item`
+* `Tests/compatibility/*/mods.yaml` -> `scenario_mods` => `Scenario.mods`
+* `Scenario.setup` -> `Game.ensure` -> `rwh status`
+* `Game.mods != Scenario.mods` => `Game.stop`
+* `Game.run == None` => `rwh run --profile test`
+* `Scenario.mods` -> `--with`
+* `Scenario.runtest` -> `rwh exec --file` -> `Tests/**/test_*.csx`
+* `Tests/fixtures/*.csx` -> `Flat.Build` -> `RwhGame.Start` | `RwhPawns.ClearJob`
+* `Tests/lib/assert.csx` -> `Assert.Fail` => `Exception` => `SCRIPT_ERROR` -> `pytest.fail`
+* `pytest_sessionfinish` -> `Game.stop` -> `rwh stop`
+* `Game.logs` -> `pytest_terminal_summary` -> `.rwh/runs/<NNNN>/logs/Player.log`
+]]>
+  </codemap>
+</s-testing>
