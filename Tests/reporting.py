@@ -12,6 +12,7 @@ from render_report import PixelMismatch, summary
 class Reporting:
     def __init__(self):
         self.logs = []
+        self.profiles = []
         self.path = None
         self.failures = []
         self.measurements = []
@@ -99,6 +100,8 @@ class Reporting:
         yield
         terminal = session.config.pluginmanager.getplugin("terminalreporter")
         if terminal and (self.logs or self.failures):
+            for line in self.profiles:
+                terminal.write_line(line)
             if self.compact and self.render_cases:
                 for line in summary(self.measurements, len(self.render_cases), self.render_seconds, self.verbose == 1):
                     terminal.write_line(line)

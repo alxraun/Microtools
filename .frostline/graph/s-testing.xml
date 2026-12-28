@@ -26,6 +26,9 @@
 * `pytest_sessionfinish` -> `Game.stop` -> `rwh stop`
 * `Reporting.command` + `Reporting.pytest_runtest_makereport` -> `.rwh/runs/<NNNN>/pytest/pytest.log`
 * `Reporting.logs` -> `Reporting.pytest_sessionfinish` -> `.rwh/runs/<NNNN>/logs/Player.log`
+* `pytest -m performance` -> `Scenario.mods` + `dubwise.dubsperformanceanalyzer.steam`
+* `Performance.Measure` -> `Performance.FrameTime` + `Rwh.DPA.Start` -> `Rwh.DPA.Reset` + `Rwh.DPA.Snapshot` -> `Rwh.DPA.Stop`
+* `Scenario.runtest` -> `performance_report.save` -> `pytest/performance/results.csv` + `pytest/performance/metadata.json`
 ]]>
   </codemap>
 </s-testing>

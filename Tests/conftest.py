@@ -107,6 +107,11 @@ class Script(pytest.File):
         if item.mods:
             item.add_marker("compatibility")
             parts = parts[2:]  # package IDs are not markers
+        if "performance" in parts:
+            item.add_marker("performance")
+            dpa = "dubwise.dubsperformanceanalyzer.steam"
+            if dpa not in item.mods:
+                item.mods += (dpa,)
         for name in parts:
             if name in {"direct_haul", "direct_haul_storage_mode", "storage_lens",
                         "rendering", "pawns", "items", "buildings", "plants", "other"}:
@@ -123,6 +128,11 @@ class Scenario(pytest.Item):
 
     def runtest(self):
         result = rwh("exec", "--file", str(self.path), "--timeout", "120")
+        if self.get_closest_marker("performance"):
+            from performance_report import save
+
+            reporting.profiles.extend(save(result["stdout"], reporting.path.parent,
+                                           self.path.relative_to(ROOT / "Tests")))
         if self.get_closest_marker("rendering"):
             from pixels import compare
 
