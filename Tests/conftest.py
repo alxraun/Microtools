@@ -8,22 +8,32 @@ from pathlib import Path
 import pytest
 import yaml
 
+from reporting import Reporting
+
 ROOT = Path(__file__).resolve().parents[1]
+reporting = Reporting()
 
 
-def rwh(*args):
+def pytest_configure(config):
+    config.pluginmanager.register(reporting, "microtools-reporting")
+
+
+def rwh(*args, mods=()):
     proc = subprocess.run(["rwh", "--json", *args], cwd=ROOT, text=True, capture_output=True)
     try:
         result = json.loads(proc.stdout)
     except ValueError:
         pytest.fail(f"Invalid rwh response: {proc.stdout}\n{proc.stderr}", pytrace=False)
+    if args[0] == "run" and result.get("log") and result.get("error") != "STAND_BUSY":
+        reporting.start(result["log"], mods)
+    reporting.command(args, result, proc.stderr)
     if proc.returncode or "error" in result:
         pytest.fail(f"{result.get('error')}: {result.get('message', result)}\n{proc.stderr}", pytrace=False)
     return result
 
 
 def pytest_addoption(parser):
-    parser.addoption("--window", action="store_true", help="Show RimWorld with observation pauses")
+    parser.addoption("--no-window", action="store_true", help="Render without a visible window or observation pauses")
 
 
 def scenario_mods(path):
@@ -49,20 +59,16 @@ class Game:
     run = None
     mods = None
 
-    def __init__(self):
-        self.logs = []
-
-    def ensure(self, mods, window):
+    def ensure(self, mods, no_window):
         if self.run is not None and self.mods != mods:
             self.stop()
         if self.run is None:
             # rwh rejects concurrent starts. Never adopt an existing Run.
             extras = [arg for mod in mods for arg in ("--with", mod)]
-            mode = [] if window else ["--", "-Headless"]
-            result = rwh("run", "--profile", "test", *extras, *mode)
+            mode = ["--", "-NoWindow"] if no_window else []
+            result = rwh("run", "--profile", "test", *extras, *mode, mods=mods)
             self.run = result["run"]
             self.mods = mods
-            self.logs.append((", ".join(mods) or "test", result["log"]))
             if not result["ready"]:
                 pytest.fail(str(result))
         status = rwh("status")
@@ -79,6 +85,7 @@ class Game:
             if status["run"] == self.run and status["state"] == "running":
                 rwh("stop")
             self.run = None
+            reporting.path = None
 
 
 game = Game()
@@ -86,11 +93,6 @@ game = Game()
 
 def pytest_sessionfinish(session):
     game.stop()
-
-
-def pytest_terminal_summary(terminalreporter):
-    for profile, log in game.logs:
-        terminalreporter.write_line(f"RimWorld [{profile}] {log}")
 
 
 def pytest_collect_file(file_path, parent):
@@ -110,11 +112,11 @@ class Scenario(pytest.Item):
         return self.path, 0, self.name
 
     def setup(self):
-        game.ensure(self.mods, self.config.getoption("--window"))
+        game.ensure(self.mods, self.config.getoption("--no-window"))
 
     def runtest(self):
         rwh("exec", "--file", str(self.path), "--timeout", "120")
 
     def teardown(self):
-        if self.config.getoption("--window"):
+        if not self.config.getoption("--no-window"):
             time.sleep(1)

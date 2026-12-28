@@ -7,7 +7,7 @@
 record Flat(Map Map, Pawn Pawn)
 {
     public IntVec3 Center => Map.Center;
-    static bool Visible => !Environment.GetCommandLineArgs().Contains("-Headless");
+    static bool Visible => !Environment.GetCommandLineArgs().Contains("-NoWindow");
 
     public static Task Observe() => Visible ? Task.Delay(750, Rwh.CancellationToken) : Task.CompletedTask;
 

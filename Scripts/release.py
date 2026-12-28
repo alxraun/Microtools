@@ -280,7 +280,7 @@ def build(version: str) -> Path:
 def run_tests() -> None:
     """The gate: the RimWorld pytest suite against the live game via rwh."""
     with step("RimWorld pytest suite"):
-        result = run(sys.executable, "Scripts/test.py", check=False)
+        result = run(sys.executable, "Scripts/test.py", "--no-window", check=False)
         print(result.stdout.rstrip())
         if result.stderr.strip():
             print(result.stderr.rstrip(), file=sys.stderr)

@@ -25,7 +25,7 @@
 * `verify_stage` -> `1.7/Assemblies/Microtools.dll` + `!*.pdb` + `About.xml` + `AssetBundles/alx_microtools_shaders_linux | _win | _mac` => `ReleaseError`
 * `package` -> `zipfile` -> `Microtools-<version>.zip` -> `size < 10 KiB` => `ReleaseError`
 * `preflight` -> `git_state` -> `gh auth status` -> `gh repo view --json viewerPermission` -> `git merge-base --is-ancestor` -> `gh release view` => `ReleaseError`
-* `run_tests` -> `Scripts/test.py` => `returncode != 0` => `ReleaseError`
+* `run_tests` -> `Scripts/test.py --no-window` => `returncode != 0` => `ReleaseError`
 * `publish` -> `git tag -a` -> `git push origin refs/tags/tag` -> `release_notes` -> `gh release create --draft --verify-tag` -> `gh release upload --clobber` -> `gh release view --json assets` -> `gh release edit --draft=false`
 * `release_notes` -> `CHANGELOG.md` => `--notes-file | --generate-notes`
 * `"-" in version` => `--prerelease`

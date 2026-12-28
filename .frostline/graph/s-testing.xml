@@ -18,12 +18,14 @@
 * `Scenario.setup` -> `Game.ensure` -> `rwh status`
 * `Game.mods != Scenario.mods` => `Game.stop`
 * `Game.run == None` => `rwh run --profile test`
+* `--no-window` => `rwh run --profile test -- -NoWindow`
 * `Scenario.mods` -> `--with`
 * `Scenario.runtest` -> `rwh exec --file` -> `Tests/**/test_*.csx`
 * `Tests/fixtures/*.csx` -> `Flat.Build` -> `RwhGame.Start` | `RwhPawns.ClearJob`
 * `Tests/lib/assert.csx` -> `Assert.Fail` => `Exception` => `SCRIPT_ERROR` -> `pytest.fail`
 * `pytest_sessionfinish` -> `Game.stop` -> `rwh stop`
-* `Game.logs` -> `pytest_terminal_summary` -> `.rwh/runs/<NNNN>/logs/Player.log`
+* `Reporting.command` + `Reporting.pytest_runtest_makereport` -> `.rwh/runs/<NNNN>/pytest/pytest.log`
+* `Reporting.logs` -> `Reporting.pytest_sessionfinish` -> `.rwh/runs/<NNNN>/logs/Player.log`
 ]]>
   </codemap>
 </s-testing>
