@@ -41,7 +41,7 @@ class StorageFixture(Flat world) : IDisposable
     public bool Allows(IStoreSettingsParent storage, Thing item) =>
         storage.GetStoreSettings().filter.Allows(item.def);
 
-    public void Dispose()
+    public virtual void Dispose()
     {
         Find.Selector.ClearSelection();
         foreach (var zone in Stockpiles.ToList()) zone.Delete(false);

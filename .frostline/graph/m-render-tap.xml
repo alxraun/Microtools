@@ -1,0 +1,27 @@
+<!-- parents: @.frostline/graph/s-graphics.xml -->
+<m-render-tap>
+  <purpose>Capture map draws by Thing and replay their geometry with caller-supplied overlay effects.</purpose>
+  <statements>
+    <render-data>ThingRenderTap.Data is a read-only dictionary of current map draws keyed by Thing. A thing can contribute several static and dynamic parts. Draw submission does not guarantee visible pixels.</render-data>
+    <material-ownership>ThingOverlayRenderer borrows the original mesh and transform for the current frame. It owns material copies per source and shader, and gives the effect a writable block isolated from other parts and game data. Static parts without a source block can reuse configured properties when the caller supplies an unchanged effect revision and the original colour, source material and shader still match.</material-ownership>
+    <prepared-draw>For a single static part without source properties, an effect revision also allows ThingOverlayRenderer to reuse a prepared draw command. The target, shader, altitude offset, original colour and revision must match. The entry must belong to the current frame, retain its generation and have no dynamic tail. ResetEntries advances the generation before pooling.</prepared-draw>
+    <cache-invalidation>Static entries persist until the view, drawn layers or section geometry changes. Equal textured quads share a mesh until the last slice releases it. Dynamic parts expire each frame. The last lease releases all captured data.</cache-invalidation>
+  </statements>
+  <codemap>
+<![CDATA[
+* `ThingRenderTap.Acquire` -> `Lease` : `IDisposable`
+* `MapDrawer.DrawMapMesh` -> `ThingRenderTap.BeginFrame` -> `ThingRenderTap.ClearDynamic` + `StaticCapture.Begin`
+* `SectionLayer_ThingsGeneral.TakePrintFrom` -> `StaticCapture.Print` -> `LayerSubMesh.tris` -> `StaticCapture.Slice`
+* `MapDrawLayer.DrawLayer` -> `StaticCapture.Draw` -> `SectionData.Observe`
+* `StaticCapture.Publish` -> `Slice.Publish` -> `SharedQuad.Acquire | new Mesh` -> `ThingRenderTap.Add`
+* `Thing.DynamicDrawPhase` + `PawnRenderUtility.DrawEquipmentAiming | PawnRenderUtility.DrawCarriedThing` => `DynamicCapture.owner`
+* `UnityEngine.Graphics.DrawMeshCore` -> `DynamicCapture.Submit` -> `ThingRenderTap.Add`
+* `ThingRenderTap.Data` : `IReadOnlyDictionary<Thing, ThingRenderData>` -> `ThingRenderData.Parts` : `IReadOnlyList<RenderPart>`
+* `Lease.Dispose` + `Clients.Count == 0` => `ThingRenderTap.Shutdown` -> `StaticCapture.Clear` -> `SectionData.Release` -> `Slice.Release` -> `SharedQuad.Release | Object.Destroy`
+* `ThingOverlayRenderer.Draw` -> `ThingRenderTap.CurrentFrame` + `ThingRenderData.Generation` -> `ThingOverlayRenderer.Submit`
+* `ThingOverlayRenderer.Draw` -> `ThingRenderTap.Data.TryGetValue` -> `ThingRenderData.Parts`
+* `RenderPart.Material != MatBases.SunShadowFade` => `_materials[(Material, Shader)]` + `MaterialPropertyBlock.Clone | _scratch.Clear` -> `configure` -> `UnityEngine.Graphics.DrawMesh`
+* `ThingOverlayRenderer.Dispose` -> `UnityEngine.Object.Destroy` + `_materials.Clear`
+]]>
+  </codemap>
+</m-render-tap>

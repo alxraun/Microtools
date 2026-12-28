@@ -1,7 +1,7 @@
 <p-microtools>
   <purpose>Microtools is a RimWorld 1.7 quality-of-life mod that simplifies routine colony actions through a context-aware modifier key. It is delivered as a Workshop mod packaged from the Mods/Microtools folder, with GitHub Releases produced by Scripts/release.py.</purpose>
   <statements>
-    <harmony-category>Every Harmony patch in the product assembly carries the attribute [HarmonyPatchCategory("Microtools")] and is applied by the single harmony.PatchCategory call in MicrotoolsMod; no other code applies or declares patches.</harmony-category>
+    <harmony-category>MicrotoolsMod installs both Microtools and Microtools.RenderTap patches once at startup. Capture runs only while a client holds a lease.</harmony-category>
     <modifier-key>Feature activation is driven by the KeyBindingDef Microtools_ModifierKey defined in the mod's own XML; the vanilla ModifierIncrement_10x and ModifierIncrement_100x bindings are reused as mode and scope selectors and are not redefined by the mod.</modifier-key>
     <feature-seams>Feature folders are designed not to know about each other; a feature may read another feature's state only through the map component, and such exceptions are rare and deliberate.</feature-seams>
     <testing>Development and release checks share Scripts/test.py as the entry point for automated gameplay verification.</testing>
@@ -17,6 +17,7 @@
 * `Log.Info | Log.Debug | Log.Warning | Log.Error` -> `Log.Emit` -> `UnityEngine.Debug.Log`
 * `Scripts/test.py` -> `pytest` -> `Tests/conftest.py` -> `rwh exec`
 * `Scripts/release.py` -> `Scripts/test.py` => `exit == 0` => `publish`
+* `MicrotoolsMod..ctor` -> `ThingRenderTap.Install` -> `Harmony.PatchCategory("Microtools.RenderTap")`
 ]]>
   </codemap>
 </p-microtools>

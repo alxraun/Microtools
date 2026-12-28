@@ -4,6 +4,7 @@
 using (var lens = await StorageLensFixture.Build())
 {
     var second = lens.Spawn("Steel", (8, 9));
+    await Rwh.WaitFrames(2);
     lens.Refresh();
 
     var visible = lens.State.StorableForSelectedStorageInView;

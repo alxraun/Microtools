@@ -9,6 +9,13 @@ class StorageLensFixture : StorageFixture
     readonly Lens.ThingsProvider things;
     readonly Lens.AllowanceProvider allowance;
     readonly Lens.ActionDispatcher actions;
+    readonly IDisposable session;
+
+    public override void Dispose()
+    {
+        session.Dispose();
+        base.Dispose();
+    }
 
     StorageLensFixture(Flat world) : base(world)
     {
@@ -17,14 +24,20 @@ class StorageLensFixture : StorageFixture
         things = new Lens.ThingsProvider(State);
         allowance = new Lens.AllowanceProvider(State);
         actions = new Lens.ActionDispatcher(State);
+        session = Microtools.Graphics.ThingRenderTap.Acquire();
     }
 
     public static async Task<StorageLensFixture> Build()
     {
         var world = await Flat16.Build();
         Find.CameraDriver.JumpToCurrentMapLoc(world.Center);
-        await Rwh.WaitFrames(1);
-        return new StorageLensFixture(world);
+        var lens = new StorageLensFixture(world);
+        try
+        {
+            await Rwh.WaitFrames(2);
+            return lens;
+        }
+        catch { lens.Dispose(); throw; }
     }
 
     public void Refresh()

@@ -20,6 +20,7 @@ namespace Microtools
             var harmony = new Harmony("Alx.Microtools");
 
             harmony.PatchCategory(typeof(MicrotoolsMod).Assembly, "Microtools");
+            Graphics.ThingRenderTap.Install();
         }
 
         public override string SettingsCategory() => "Microtools Alpha";

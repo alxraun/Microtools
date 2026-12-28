@@ -65,6 +65,8 @@ namespace Microtools
                     {
                         feature.ConstantClear();
                     }
+                    // Inactive maps stop advancing fades. Release their pending render leases.
+                    GraphicsManager.Clear();
                     IsActive = false;
                 }
                 _shouldCaptureInput = false;
@@ -140,6 +142,13 @@ namespace Microtools
                 }
             }
             return null;
+        }
+
+        public override void MapRemoved()
+        {
+            DeactivateActiveFeature();
+            GraphicsManager.Clear();
+            base.MapRemoved();
         }
 
         public override void ExposeData()

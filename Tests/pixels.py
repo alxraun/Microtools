@@ -74,6 +74,13 @@ def compare(stdout, directory, scenario, log, measurements):
             return image.crop(box)
 
         full = frame("full")
+        baseline = directory.parent / "screenshots" / f"{prefix}-untapped.png"
+        if baseline.exists() and changed(full, frame("untapped")).getbbox():
+            output.mkdir(exist_ok=True, parents=True)
+            changed(full, frame("untapped")).save(output / f"{label}-tap.png")
+            for kind in ("Geometry", "Visibility"):
+                record(kind, (None, None, None, None, "invalid", "frame changed on tap activation"))
+            continue
         drift = changed(full, frame("restored"))
         if drift.getbbox():
             output.mkdir(exist_ok=True, parents=True)

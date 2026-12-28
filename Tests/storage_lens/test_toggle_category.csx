@@ -5,6 +5,7 @@ using Scope = Microtools.Features.StorageLens.ActionDispatcher.AllowanceToggleTy
 using (var lens = await StorageLensFixture.Build())
 {
     var rice = lens.Spawn("RawRice", (8, 9));
+    await Rwh.WaitFrames(2);
     lens.Toggle(rice, Scope.Category);
 
     Assert.True(lens.Allowed("RawRice"));

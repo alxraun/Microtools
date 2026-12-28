@@ -24,7 +24,7 @@
 * `MicrotoolsMod.DoSettingsWindowContents` -> `MicrotoolsSettingsDraw.DrawSettings`
 * `MicrotoolsMapComponent..ctor` -> `new GraphicsManager` + `new Input` + `new DirectHaul(IGraphicsManager, Input)` + `new DirectHaulStorageMode(IGraphicsManager, Input)` + `new StorageLens(IGraphicsManager, Input)`
 * `MicrotoolsMapComponent._features` == `[StorageLens, DirectHaulStorageMode, DirectHaul]`
-* `Find.CurrentMap != map || WorldRendererUtility.WorldSelected` => `DeactivateActiveFeature` + `IMicrotoolsFeature.ConstantClear` + `IsActive = false`
+* `Find.CurrentMap != map || WorldRendererUtility.WorldSelected` => `DeactivateActiveFeature` + `IMicrotoolsFeature.ConstantClear` + `GraphicsManager.Clear` + `IsActive = false`
 * `MicrotoolsMapComponent.MapComponentUpdate` -> `IMicrotoolsFeature.ConstantUpdate` -> `Input.IsMicrotoolsModifierKeyPressed` => `FindFirstActivatableFeature` -> `IMicrotoolsFeature.Activate` -> `IMicrotoolsFeature.CanActivate` == true => `IMicrotoolsFeature.Update` + `_shouldCaptureInput = true` | `DeactivateActiveFeature`
 * `Input.IsMicrotoolsModifierKeyPressed` == false => `DeactivateActiveFeature` -> `IMicrotoolsFeature.Deactivate` + `Input.Reset`
 * `MicrotoolsMapComponent.MapComponentOnGUI` -> `Input.IsMicrotoolsModifierKeyPressed && _shouldCaptureInput` => `Input.OnGUI`

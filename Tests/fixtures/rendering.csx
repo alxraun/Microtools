@@ -127,6 +127,7 @@ sealed class Rendering(Flat world) : IDisposable
         var savedLabels = labels.ToArray();
         var manager = world.Map.GetMicrotoolsMapComponent().GraphicsManager;
         var targets = groups.SelectMany(g => g).ToArray();
+        IDisposable session = null;
         var probes = new List<RenderProbe>();
         foreach (var target in targets)
         {
@@ -174,6 +175,11 @@ sealed class Rendering(Flat world) : IDisposable
 
                 // Resolve lazy graphic variants before comparing regenerated sections.
                 RenderTarget.RefreshSection(Map, targets);
+                if (session == null)
+                {
+                    await Shot("untapped");
+                    session = Microtools.Graphics.ThingRenderTap.Acquire();
+                }
                 await Shot("full");
                 // The first vanilla draw initializes the pawn render tree for corpses.
                 if (probes.Count == 0)
@@ -236,6 +242,7 @@ sealed class Rendering(Flat world) : IDisposable
         }
         finally
         {
+            session?.Dispose();
             labels.AddRange(savedLabels);
             foreach (var target in targets) target.Show(true);
             RenderTarget.RefreshSection(Map, targets);

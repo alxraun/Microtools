@@ -8,6 +8,7 @@ namespace Microtools.Features.StorageLens
     public class StorageLens : IMicrotoolsFeature
     {
         private readonly IGraphicsManager _graphicsManager;
+        private System.IDisposable _renderSession;
         private readonly ThingsProvider _thingsProvider;
         private readonly AllowanceProvider _allowanceProvider;
         private readonly Input _input;
@@ -83,6 +84,7 @@ namespace Microtools.Features.StorageLens
 
         public void Activate()
         {
+            _renderSession ??= ThingRenderTap.Acquire();
             IsActive = true;
 
             State.CurrentMap = Find.CurrentMap;
@@ -104,6 +106,8 @@ namespace Microtools.Features.StorageLens
             }
 
             _graphicsController_ThingOverlay.Clear();
+            _renderSession?.Dispose();
+            _renderSession = null;
             State.Clear();
         }
 

@@ -4,7 +4,7 @@
   <statements>
     <activation>StorageLens activates when storageLensSettings.enableStorageLens is on and the single selected object is an IStoreSettingsParent; while active it stays active only as long as the map and the single selection are unchanged, and turning the setting off deactivates it.</activation>
     <ui-snapshot>On Activate the feature captures the player's UI state (selection, open inspect tab, Storage tab search text and scroll); on Deactivate it restores all four when restoreUIStateOnDeactivate is on, then clears overlays and state. Nothing is persisted with the save.</ui-snapshot>
-    <view-scope>The lens only considers things whose PositionHeld is inside the current camera view rect and not fogged; a carried thing is located at its carrier pawn's PositionHeld.</view-scope>
+    <view-scope>The lens considers unfogged items in the current map draw set, including items carried by pawns.</view-scope>
     <setting-gates>enableStorageLensOverlays turns the overlays on or off; openStorageTabAutomatically, FocusItemInTabOnClick and FocusItemInTabOnHover gate the tab and search actions (m-settings.lens-focus-dependency keeps hover subordinate to click).</setting-gates>
     <filter-only-writes>The lens modifies the game only through the selected storage's StorageSettings filter (SetAllow, SetAllowAll, SetDisallowAll) followed by Notify_SettingsChanged; it never moves, designates or spawns things.</filter-only-writes>
   </statements>
@@ -20,6 +20,8 @@
 * `InputHandler.ProcessInputEvents` -> `Utils.GetInteractableThingUnderMouse` -> `ActionDispatcher.ToggleAllowance | SetSearchTextFromThing | OpenStorageTab`
 * `ActionDispatcher` -> `MainTabWindow_Inspect` + `ITab_Storage` + `Selector` + `StorageSettings.filter` -> `IStoreSettingsParent.Notify_SettingsChanged`
 * `State` -> `CurrentMap | SelectedStorage | StorableForSelectedStorageInView | AllowanceStatesForSelectedStorage | Inspector | Selector | ThingFilterState | UISnapshot_*`
+* `StorageLens.Activate` -> `ThingRenderTap.Acquire`
+* `StorageLens.Deactivate` -> `_renderSession.Dispose`
 ]]>
   </codemap>
 </s-storage-lens>

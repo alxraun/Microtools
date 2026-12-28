@@ -1,7 +1,7 @@
 // parents: @.frostline/graph/m-direct-haul-overlays.xml
 using System;
 using Microtools.Graphics;
-using Microtools.Graphics.Replicator;
+
 using UnityEngine;
 using Verse;
 
@@ -19,13 +19,10 @@ namespace Microtools.Features.DirectHaul
         private readonly GhostType _ghostType;
         private readonly MaterialPropertyBlock _propertyBlock = new();
         private Mesh _currentMesh;
-        private Matrix4x4 _baseMatrix;
         private Matrix4x4 _finalDrawMatrix;
         private Material _overlayMaterial;
-        private Material _lastUsedOriginalMaterialFromProvider = null;
+        private Material _sourceMaterial = null;
         private bool _disposed = false;
-
-        private readonly CachingThingRenderDataProvider _renderDataProvider;
 
         private static readonly int FillColorPropId = Shader.PropertyToID("_FillColor");
         private static readonly int OutlineColorPropId = Shader.PropertyToID("_OutlineColor");
@@ -59,14 +56,6 @@ namespace Microtools.Features.DirectHaul
             _targetThing = targetThing ?? throw new ArgumentNullException(nameof(targetThing));
             _ghostType = ghostType;
             Position = targetPosition ?? _targetThing.DrawPos;
-
-            TrackedStateParts partsToTrack =
-                TrackedStateParts.Stuff | TrackedStateParts.DrawPos | TrackedStateParts.Rotation;
-            _renderDataProvider = new CachingThingRenderDataProvider(
-                _targetThing,
-                partsToTrack,
-                copyMaterialForClient: true
-            );
         }
 
         public void OnRegistered() { }
@@ -96,31 +85,25 @@ namespace Microtools.Features.DirectHaul
             if (!IsThingValidForUpdate())
             {
                 State = GraphicObjectState.PendingRemoval;
-                if (_overlayMaterial != null) { }
-                _currentMesh = null;
-                _overlayMaterial = null;
-                _lastUsedOriginalMaterialFromProvider = null;
                 return;
             }
 
-            ThingRenderData currentRenderData = _renderDataProvider.GetRenderData();
-
-            if (currentRenderData.Material == null && _targetThing.SpawnedOrAnyParentSpawned)
+            // A placement can be visible even when the source is off screen.
+            var graphic = _targetThing.Graphic;
+            var rotation = _targetThing.Rotation;
+            var material = graphic.MatAt(rotation, _targetThing);
+            _currentMesh = graphic.MeshAt(rotation);
+            if (material == null)
             {
-                State = GraphicObjectState.PendingRemoval;
                 _currentMesh = null;
-                _overlayMaterial = null;
-                _lastUsedOriginalMaterialFromProvider = null;
                 return;
             }
 
-            _currentMesh = currentRenderData.Mesh;
-            _baseMatrix = currentRenderData.Matrix;
-
-            if (_lastUsedOriginalMaterialFromProvider != currentRenderData.Material)
+            if (_sourceMaterial != material)
             {
-                _lastUsedOriginalMaterialFromProvider = currentRenderData.Material;
-                _overlayMaterial = _lastUsedOriginalMaterialFromProvider;
+                if (_overlayMaterial != null) UnityEngine.Object.Destroy(_overlayMaterial);
+                _sourceMaterial = material;
+                _overlayMaterial = new Material(material);
 
                 if (!TrySetupAndConfigureGhostShader())
                 {
@@ -167,10 +150,9 @@ namespace Microtools.Features.DirectHaul
                 _lastAppliedEdgeSensitivity = this.EdgeSensitivity;
             }
 
-            _finalDrawMatrix = _baseMatrix;
-            _finalDrawMatrix.m03 = this.Position.x;
-            _finalDrawMatrix.m13 = this.Position.y + Altitudes.AltInc;
-            _finalDrawMatrix.m23 = this.Position.z;
+            var target = Position;
+            target.y += Altitudes.AltInc;
+            _finalDrawMatrix = Matrix4x4.TRS(target, graphic.QuatFromRot(rotation), Vector3.one);
         }
 
         public void Render()
@@ -212,7 +194,6 @@ namespace Microtools.Features.DirectHaul
                 UnityEngine.Object.Destroy(_overlayMaterial);
                 _overlayMaterial = null;
             }
-            _renderDataProvider?.Dispose();
             GC.SuppressFinalize(this);
         }
     }

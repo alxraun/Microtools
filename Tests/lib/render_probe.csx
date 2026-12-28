@@ -76,17 +76,16 @@ sealed class RenderTarget
     }
 }
 
-// Keep knowledge of the candidate's material here. Never read its geometry for the reference.
+// Compare a diagnostic cutout and the production effect against independent game pixels.
 sealed class RenderProbe(Thing item) : IGraphicObject
 {
-    static readonly FieldInfo MaterialSlot = typeof(GraphicObject_ThingOverlay)
-        .GetField("_overlayMaterial", BindingFlags.NonPublic | BindingFlags.Instance);
+    ThingOverlayRenderer diagnostic;
     readonly GraphicObject_ThingOverlay overlay = new(item);
     public object Key => this;
     public GraphicObjectState State { get; set; } = GraphicObjectState.Active;
     public Color? Tint;
     public bool Diagnostic;
-    Material diagnostic;
+
     public void OnRegistered() { }
 
     public void Update()
@@ -100,21 +99,17 @@ sealed class RenderProbe(Thing item) : IGraphicObject
     {
         if (!Tint.HasValue) return;
         if (!Diagnostic) { overlay.Render(); return; }
-        var material = (Material)MaterialSlot.GetValue(overlay);
-        if (material == null) return;
-        if (diagnostic == null)
-            diagnostic = new Material(material) { shader = ShaderDatabase.Cutout };
-        try
+        diagnostic ??= new ThingOverlayRenderer((properties, _) =>
         {
-            MaterialSlot.SetValue(overlay, diagnostic);
-            overlay.Render();
-        }
-        finally { MaterialSlot.SetValue(overlay, material); }
+            properties.SetColor("_Color", Tint.Value);
+            properties.SetFloat("_Cutoff", 0.5f);
+        });
+        diagnostic.Draw(item, ShaderDatabase.Cutout);
     }
 
     public void Dispose()
     {
+        diagnostic?.Dispose();
         overlay.Dispose();
-        if (diagnostic != null) UnityEngine.Object.Destroy(diagnostic);
     }
 }

@@ -1,9 +1,9 @@
 <!-- parents: @.frostline/graph/s-direct-haul.xml -->
 <m-direct-haul-overlays>
-  <purpose>DirectHaul visuals: placement ghosts (preview and pending) redrawn from the thing's replicated silhouette with an edge-detect shader, a single radius indicator around the mouse that shows where the current selection will land, and status overlays on tracked things. Each visual is a GraphicObject managed by a GraphicsController through IGraphicsManager.</purpose>
+  <purpose>DirectHaul visuals: placement ghosts (preview and pending) redrawn from the thing's graphic with an edge-detect shader, a single radius indicator around the mouse that shows where the current selection will land, and status overlays on tracked things. Each visual is a GraphicObject managed by a GraphicsController through IGraphicsManager.</purpose>
   <statements>
     <ghost-kinds>Ghosts exist in two kinds keyed by (thing, GhostType): Preview for the entries of State.GhostPlacements (white outline and fill) and Pending for pending targets (pending blue fill). Both use the same GraphicObject_Ghost.</ghost-kinds>
-    <ghost-rendering>A ghost redraws the target thing's replicated mesh and matrix (m-render-replicator) on a private material copy switched to the SobelEdgeDetect shader, driven through a MaterialPropertyBlock (_FillColor, _OutlineColor, _Cutoff, _EdgeSensitivity, _EffectAlpha); it is positioned at the target cell centre lifted by one Altitudes.AltInc. It re-replicates only when the thing's stuff, DrawPos or rotation changes and marks itself PendingRemoval when the thing is no longer spawned (or parent-spawned) or has no material.</ghost-rendering>
+    <ghost-rendering>A placement ghost uses the item graphic at the target cell with a private SobelEdgeDetect material and remains available when the source cell leaves the screen.</ghost-rendering>
     <ghost-culling>Each update keeps a ghost only for target cells inside the current camera view rect; when enablePlacementGhosts is off or State.CurrentMap is null all ghosts are cleared. New and revived ghosts fade in to alpha 1 and ghosts no longer desired fade out to alpha 0 (0.05 s each) before being unregistered.</ghost-culling>
     <pending-ghost-one-per-cell>When several pending things share one target cell only the thing farthest from that cell gets a pending ghost.</pending-ghost-one-per-cell>
     <radius-visibility>The radius indicator is a single GraphicObject_RadiusIndicator keyed by its own type. It is shown only when enableRadiusIndicator is on, the feature is not dragging, State.CurrentMap is set, some selected thing is untracked, the mouse cell is valid, in bounds, unfogged (checked through a 1-tick ThrottledValue), standable and outside the edge zone, and every untracked selected thing has a ghost placement.</radius-visibility>
@@ -23,8 +23,6 @@
 * `GhostType` == `Preview | Pending`
 * `GraphicsController_Ghost.Update` -> `enablePlacementGhosts == false | State.CurrentMap == null` => `Clear` | `Find.CameraDriver.CurrentViewRect` -> `State.GhostPlacements` -> `ProcessGhostUpdates(Preview)` -> `ThingStateManager.AllPendingThings` -> `GetVisiblePendingTargets` -> `ProcessGhostUpdates(Pending)`
 * `ProcessGhostUpdates` -> `IGraphicsManager.GetAllGraphicObjects` -> `IGraphicsManager.RegisterGraphicObject` -> `ApplyFadeInEffect` | `existingGhost.Position = cell` | `RemoveGraphicObjectWithFadeOut` -> `ApplyFadeOutEffect` -> `IGraphicsManager.UnregisterGraphicObject`
-* `GraphicObject_Ghost..ctor(Thing, GhostType, Vector3?)` -> `new CachingThingRenderDataProvider(Thing, TrackedStateParts.Stuff | DrawPos | Rotation, copyMaterialForClient: true)`
-* `GraphicObject_Ghost.Update` -> `CachingThingRenderDataProvider.GetRenderData` -> `Material.shader = ShaderManager.SobelEdgeDetectShader` -> `MaterialPropertyBlock.SetColor | SetFloat(_FillColor | _OutlineColor | _Cutoff | _EdgeSensitivity | _EffectAlpha)`
 * `GraphicObject_Ghost.Update` -> `!SpawnedOrAnyParentSpawned | Material == null` => `GraphicObjectState.PendingRemoval`
 * `GraphicObject_Ghost.Render` -> `UnityEngine.Graphics.DrawMesh`
 * `GraphicsController_RadiusIndicator..ctor(IGraphicsManager, State, ThingStateManager, Input)` -> `new ThrottledValue<bool>(FogCheckIntervalTicks)`
@@ -44,6 +42,7 @@
 * `UpdateOverlayAlphasByProximity` -> `StorageLens.IsActive` => `StorageLens.State.StorableForSelectedStorageInView` -> `ApplyAlphaTweensInternal` -> `ApplyAlphaTween(MinAlpha | 1.0f)` -> `IHasAlpha.Alpha`
 * `GraphicObject_StatusOverlay.Update` -> `CalculatePositionWhenCarriedByPawn | CalculatePositionWhenSpawnedOnMap` -> `GraphicObjectState.PendingRemoval`
 * `GraphicObject_StatusOverlay.Render` -> `MaterialPool.MatFrom(texturePath, ShaderDatabase.MetaOverlay)` -> `UnityEngine.Graphics.DrawMesh(MeshPool.plane10)`
+* `GraphicObject_Ghost.Update` -> `Graphic.MeshAt` + `Graphic.MatAt` + `Graphic.QuatFromRot` -> `ShaderManager.SobelEdgeDetectShader`
 ]]>
   </codemap>
 </m-direct-haul-overlays>
