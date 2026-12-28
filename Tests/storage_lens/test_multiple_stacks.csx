@@ -11,5 +11,4 @@ using (var lens = await StorageLensFixture.Build())
     Assert.Contains(second, visible);
     Assert.Equal(2, lens.State.AllowanceStatesForSelectedStorage.Count);
     Assert.False(lens.State.AllowanceStatesForSelectedStorage[lens.Steel.def]);
-    await Flat.Observe();
 }

@@ -12,5 +12,4 @@ using (var mode = await DirectHaulStorageModeFixture.Build())
     Assert.Equal(4, created.cells.Count);
     Assert.True(created.cells.All(c => c.x < 8));
     Assert.Contains(StorageFixture.Cell((8, 6)), other.cells);
-    await Flat.Observe();
 }

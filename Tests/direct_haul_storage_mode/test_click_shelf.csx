@@ -9,5 +9,4 @@ using (var mode = await DirectHaulStorageModeFixture.Build())
     Assert.True(mode.Allows(shelf, mode.Steel));
     mode.Click((6, 6));
     Assert.False(mode.Allows(shelf, mode.Steel));
-    await Flat.Observe();
 }

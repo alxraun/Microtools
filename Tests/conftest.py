@@ -2,7 +2,6 @@
 """Collect live C# tests. Start RimWorld lazily, once per contiguous mod set."""
 import json
 import subprocess
-import time
 from pathlib import Path
 
 import pytest
@@ -33,7 +32,7 @@ def rwh(*args, mods=()):
 
 
 def pytest_addoption(parser):
-    parser.addoption("--no-window", action="store_true", help="Render without a visible window or observation pauses")
+    parser.addoption("--no-window", action="store_true", help="Render without a visible window")
 
 
 def scenario_mods(path):
@@ -104,6 +103,14 @@ class Script(pytest.File):
     def collect(self):
         item = Scenario.from_parent(self, name=self.path.stem)
         item.mods = scenario_mods(self.path)
+        parts = self.path.relative_to(ROOT / "Tests").parts[:-1]
+        if item.mods:
+            item.add_marker("compatibility")
+            parts = parts[2:]  # package IDs are not markers
+        for name in parts:
+            if name in {"direct_haul", "direct_haul_storage_mode", "storage_lens",
+                        "rendering", "pawns", "items", "buildings", "plants", "other"}:
+                item.add_marker(name)
         yield item
 
 
@@ -115,8 +122,9 @@ class Scenario(pytest.Item):
         game.ensure(self.mods, self.config.getoption("--no-window"))
 
     def runtest(self):
-        rwh("exec", "--file", str(self.path), "--timeout", "120")
+        result = rwh("exec", "--file", str(self.path), "--timeout", "120")
+        if self.get_closest_marker("rendering"):
+            from pixels import compare
 
-    def teardown(self):
-        if not self.config.getoption("--no-window"):
-            time.sleep(1)
+            compare(result["stdout"], reporting.path.parent, self.path.relative_to(ROOT / "Tests"),
+                    reporting.write, reporting.measurements)

@@ -10,5 +10,4 @@ using (var lens = await StorageLensFixture.Build())
 
     Assert.True(lens.Allows(lens.Storage, lens.Steel));
     Assert.Equal(lens.Wood.def, other.settings.filter.AllowedThingDefs.Single());
-    await Flat.Observe();
 }

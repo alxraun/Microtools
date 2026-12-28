@@ -3,5 +3,5 @@
 
 static class Flat8
 {
-    public static Task<Flat> Build() => Flat.Build(8);
+    public static Task<Flat> Build(bool reuseColonist = false) => Flat.Build(8, reuseColonist);
 }

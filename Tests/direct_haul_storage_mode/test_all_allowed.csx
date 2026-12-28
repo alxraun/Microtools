@@ -10,5 +10,4 @@ using (var mode = await DirectHaulStorageModeFixture.Build())
     mode.Click((6, 6));
 
     Assert.Empty(zone.settings.filter.AllowedThingDefs);
-    await Flat.Observe();
 }

@@ -12,5 +12,4 @@ using (var mode = await DirectHaulStorageModeFixture.Build())
         mode.Map.terrainGrid.SetTerrain(StorageFixture.Cell((x, 6)), TerrainDefOf.WaterDeep);
     mode.Drag((6, 6), (7, 6));
     Assert.Empty(mode.Stockpiles);
-    await Flat.Observe();
 }

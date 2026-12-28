@@ -9,5 +9,4 @@ using (var lens = await StorageLensFixture.Build())
     var states = lens.State.AllowanceStatesForSelectedStorage;
     Assert.True(states[lens.Steel.def]);
     Assert.False(states[lens.Wood.def]);
-    await Flat.Observe();
 }

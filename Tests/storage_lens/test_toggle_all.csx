@@ -11,5 +11,4 @@ using (var lens = await StorageLensFixture.Build())
 
     lens.Toggle(lens.Steel, Scope.All);
     Assert.Empty(lens.Storage.settings.filter.AllowedThingDefs);
-    await Flat.Observe();
 }

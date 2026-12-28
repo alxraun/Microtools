@@ -9,7 +9,7 @@ from pathlib import Path
 
 def main() -> int:
     result = subprocess.run(
-        ["uv", "run", "--quiet", "--with", "pytest", "--with", "pyyaml", "pytest", *sys.argv[1:]],
+        ["uv", "run", "--quiet", "--with", "pytest", "--with", "pyyaml", "--with", "pillow", "pytest", *sys.argv[1:]],
         cwd=Path(__file__).resolve().parents[1],
     )
     return result.returncode if result.returncode in (0, 1) else 2

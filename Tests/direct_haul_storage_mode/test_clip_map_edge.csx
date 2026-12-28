@@ -9,5 +9,4 @@ using (var mode = await DirectHaulStorageModeFixture.Build())
     var zone = mode.Stockpiles.Single();
     Assert.Equal(4, zone.cells.Count);
     Assert.True(zone.cells.All(c => c.x >= 5 && c.x <= 6 && c.z >= 5 && c.z <= 6));
-    await Flat.Observe();
 }

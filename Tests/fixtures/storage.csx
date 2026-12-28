@@ -5,7 +5,7 @@
 class StorageFixture(Flat world) : IDisposable
 {
     public Map Map => world.Map;
-    public Pawn Pawn => world.Pawn;
+    public Pawn SpawnPawn() => world.SpawnPawn();
     public Thing Steel { get; } = RwhThings.Spawn("Steel", Cell((7, 8)));
     public Thing Wood { get; } = RwhThings.Spawn("WoodLog", Cell((9, 8)));
     public IEnumerable<Zone_Stockpile> Stockpiles => Map.zoneManager.AllZones.OfType<Zone_Stockpile>();
@@ -46,7 +46,7 @@ class StorageFixture(Flat world) : IDisposable
         Find.Selector.ClearSelection();
         foreach (var zone in Stockpiles.ToList()) zone.Delete(false);
         foreach (var shelf in shelves) shelf.Destroy();
-        if (Pawn.carryTracker.CarriedThing != null)
-            Assert.True(Pawn.carryTracker.TryDropCarriedThing(Pawn.Position, ThingPlaceMode.Direct, out _));
+        foreach (var pawn in Map.mapPawns.FreeColonistsSpawned.ToList())
+            pawn.Destroy();
     }
 }

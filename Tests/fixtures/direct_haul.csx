@@ -18,7 +18,8 @@ class DirectHaulFixture
 
     public static async Task<DirectHaulFixture> Build()
     {
-        var world = await Flat8.Build();
+        var world = await Flat8.Build(reuseColonist: true);
+        var pawn = world.Map.mapPawns.FreeColonistsSpawned.SingleOrDefault() ?? world.SpawnPawn();
         var map = world.Map;
         // GenPath resolves ClosestTouch to Touch on standable cells with cost > 30.
         foreach (var cell in new[] { Source, Target })
@@ -27,8 +28,7 @@ class DirectHaulFixture
         Assert.Empty(state.AllTrackedThings);
         Assert.Empty(state.PendingTargetCells);
         var steel = RwhThings.Spawn(ThingDefOf.Steel, Source, 3);
-        await Flat.Observe();
-        return new DirectHaulFixture { Pawn = world.Pawn, State = state, Steel = steel };
+        return new DirectHaulFixture { Pawn = pawn, State = state, Steel = steel };
     }
 
     public void Order(IntVec3 cell) =>
@@ -38,7 +38,6 @@ class DirectHaulFixture
     public async Task Deliver()
     {
         Order(Target);
-        await Flat.Observe();
         var job = Work.JobOnThing(Pawn, Steel) ?? throw new Exception("No haul job for pending steel");
         RwhPawns.SetJob(Pawn, job);
         for (int i = 0; i < 10 && State.GetStatus(Steel) != DirectHaulStatus.Held; i++)
@@ -48,6 +47,5 @@ class DirectHaulFixture
         }
         if (Pawn.Position != Origin || !Steel.Spawned || State.GetStatus(Steel) != DirectHaulStatus.Held)
             throw new Exception($"Expected Held without walking, got {State.GetStatus(Steel)} at {Steel.Position}. " + RwhPawns.Info(Pawn));
-        await Flat.Observe();
     }
 }

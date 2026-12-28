@@ -11,5 +11,4 @@ using (var lens = await StorageLensFixture.Build())
     Assert.True(lens.Allowed("RawPotatoes"));
     Assert.False(lens.Allowed("Milk"));
     Assert.False(lens.Allowed("MealSimple"));
-    await Flat.Observe();
 }

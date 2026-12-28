@@ -11,5 +11,4 @@ using (var lens = await StorageLensFixture.Build())
     lens.Refresh();
     Assert.True(states[lens.Steel.def]);
     Assert.False(states[lens.Wood.def]);
-    await Flat.Observe();
 }

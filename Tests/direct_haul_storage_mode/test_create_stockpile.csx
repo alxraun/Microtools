@@ -11,8 +11,6 @@ using (var mode = await DirectHaulStorageModeFixture.Build())
     Assert.Empty(zone.settings.filter.AllowedThingDefs);
 
     // The same selection configures the new stockpile on the next click.
-    await Flat.Observe();
     mode.Click((7, 7));
     Assert.True(zone.settings.filter.AllowedThingDefs.ToHashSet().SetEquals(new[] { mode.Steel.def, mode.Wood.def }));
-    await Flat.Observe();
 }

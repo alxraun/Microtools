@@ -10,5 +10,4 @@ using (var mode = await DirectHaulStorageModeFixture.Build())
 
     Assert.True(mode.Allows(zone, mode.Steel));
     Assert.True(mode.Allows(zone, mode.Wood));
-    await Flat.Observe();
 }
