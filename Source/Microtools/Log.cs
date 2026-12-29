@@ -17,10 +17,21 @@ namespace Microtools
     /// </summary>
     public static class Log
     {
-        /// <summary>Gates emission of all log messages.</summary>
+        /// <summary>
+        /// Gates emission of all log messages. Debug builds log by default;
+        /// release builds ship silent — logging is developer tooling, not
+        /// player output.
+        /// </summary>
+#if DEBUG
         public static bool Enabled = true;
+#else
+        public static bool Enabled = false;
+#endif
 
         /// <summary>Logs a milestone event at the INFO level.</summary>
+        // Release builds compile the call sites out entirely: the mod never
+        // touches any log there. Debug builds keep them and gate on Enabled.
+        [Conditional("DEBUG")]
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Info(
             string @event,
@@ -31,6 +42,9 @@ namespace Microtools
         }
 
         /// <summary>Logs a hot-path event at the DEBUG level.</summary>
+        // Release builds compile the call sites out entirely: the mod never
+        // touches any log there. Debug builds keep them and gate on Enabled.
+        [Conditional("DEBUG")]
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Debug(
             string @event,
@@ -41,6 +55,9 @@ namespace Microtools
         }
 
         /// <summary>Logs a recoverable problem at the WARNING level.</summary>
+        // Release builds compile the call sites out entirely: the mod never
+        // touches any log there. Debug builds keep them and gate on Enabled.
+        [Conditional("DEBUG")]
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Warning(
             string @event,
@@ -51,6 +68,9 @@ namespace Microtools
         }
 
         /// <summary>Logs a failure at the ERROR level.</summary>
+        // Release builds compile the call sites out entirely: the mod never
+        // touches any log there. Debug builds keep them and gate on Enabled.
+        [Conditional("DEBUG")]
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Error(
             string @event,
@@ -77,7 +97,7 @@ namespace Microtools
 
         private static string GameTick()
         {
-            var tm = Find.TickManager;
+            var tm = Current.Game?.tickManager;
             return tm == null ? "-" : tm.TicksGame.ToString();
         }
 
@@ -126,9 +146,25 @@ namespace Microtools
             return $"{type}:{method.Name}";
         }
 
+        private static bool engineStackTracesDisabled;
+
+        /// <summary>
+        /// The sink is the engine application log (Player.log in-game), written
+        /// by the engine without a message cap — unlike Verse.Log, which stops
+        /// logging after StopLoggingAtMessageCount. Engine-attached stack traces
+        /// are turned off once per process: they are not part of this contract.
+        /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void UnityWrite(string payload)
         {
+            if (!engineStackTracesDisabled)
+            {
+#if DEBUG
+                Waylith.Logging.FileLog.CaptureStackTraces = false;
+#endif
+                engineStackTracesDisabled = true;
+            }
+
             UnityEngine.Debug.Log(payload);
         }
     }

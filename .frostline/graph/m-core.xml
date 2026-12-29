@@ -32,8 +32,12 @@
 * `Input.OnGUI` -> `State.Idle + EventType.MouseDown` => `State.Pressed` -> `_startDragCell != _currentDragCell` => `State.Dragging` -> `EventType.MouseUp | MouseButton 1 | KeyBindingDefOf.Cancel` => `State.Released` => `State.Idle` + `Input.Reset`
 * `Input` -> `IsClick | IsMouseDown | IsDrag | IsDragStart | IsDragEnd | IsDragChanged | IsDragging | StartDragCell | CurrentDragCell | CurrentDragRect`
 * `Input` -> `MicrotoolsDefOf.Microtools_ModifierKey.IsDown` + `KeyBindingDefOf.ModifierIncrement_10x.IsDown` + `KeyBindingDefOf.ModifierIncrement_100x.IsDown`
-* `Log.Info | Log.Debug | Log.Warning | Log.Error` -> `Log.Emit` -> `Log.Enabled` => `Log.UnityWrite` -> `UnityEngine.Debug.Log`
+* `Log.Enabled` : `DEBUG` => `true` | `!DEBUG` => `false`
+* `Log.(Info|Debug|Warning|Error)` : `[Conditional("DEBUG")]`
+* `Log.(Info|Debug|Warning|Error)` -> `Log.Emit` -> `Log.Enabled` => `Log.UnityWrite` -> `UnityEngine.Debug.Log`
+* `Log.UnityWrite` -> `Waylith.Logging.FileLog.CaptureStackTraces = false` + `UnityEngine.Debug.Log`
 * `Log.Emit` -> `Time.frameCount` + `Log.GameTick` + `Log.Origin(StackFrame(3))` + `Log.FormatVars` -> `Log.Format(IFormattable, CultureInfo.InvariantCulture)`
+* `Log.GameTick` -> `Current.Game?.tickManager` => `TicksGame` | `"-"`
 * `MicrotoolsMapComponentCache.GetMicrotoolsInternal` -> `ConditionalWeakTable<Map, MicrotoolsMapComponent>` + `Map.GetComponent<MicrotoolsMapComponent>`
 * `Thing.GetMicrotoolsMapComponent` -> `Thing.MapHeld ?? Thing.Map`
 * `Throttler.ShouldExecute` -> `Time.realtimeSinceStartup >= _lastExecutionTime + _intervalInSeconds`

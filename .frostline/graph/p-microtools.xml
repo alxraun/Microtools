@@ -14,7 +14,7 @@
 * `MicrotoolsMod` -> `MicrotoolsMapComponent` -> `GraphicsManager` + `Input` + `StorageLens` + `DirectHaulStorageMode` + `DirectHaul`
 * `MicrotoolsMapComponent.MapComponentUpdate` -> `IMicrotoolsFeature.ConstantUpdate` -> `IMicrotoolsFeature.Update` -> `IGraphicsManager.UpdateTweens` -> `IGraphicsManager.UpdateGraphicObjects` -> `IGraphicsManager.RenderGraphicObjects`
 * `MicrotoolsMapComponent.ExposeData` -> `DirectHaul.ExposeData` -> `PersistentData`
-* `Log.Info | Log.Debug | Log.Warning | Log.Error` -> `Log.Emit` -> `UnityEngine.Debug.Log`
+* `Log.(Info|Debug|Warning|Error)` : `[Conditional("DEBUG")]` -> `Log.Emit` -> `Log.UnityWrite` -> `Waylith.Logging.FileLog.CaptureStackTraces = false` + `UnityEngine.Debug.Log`
 * `Scripts/test.py` -> `pytest` -> `Tests/conftest.py` -> `rwh exec`
 * `Scripts/release.py` -> `Scripts/test.py` => `exit == 0` => `publish`
 * `MicrotoolsMod..ctor` -> `ThingRenderTap.Install` -> `Harmony.PatchCategory("Microtools.RenderTap")`

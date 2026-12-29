@@ -14,6 +14,7 @@
 - Storage Lens reuses static geometry, effect settings and prepared draw commands across frames. Opening and closing the lens no longer installs or removes Harmony patches.
 - Storage Lens draws overlays from captured map geometry, including atlas UVs and multiple parts per thing.
 - Direct Haul placement previews use the item graphic even when the source is off screen.
+- Logging call sites are compiled out of release builds; debug builds keep the log seam and turn off engine stack traces in `Player.log`
 
 ## [0.4.0] - 2026-12-03
 
